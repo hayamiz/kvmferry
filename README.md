@@ -26,7 +26,7 @@ The first run downloads about 250 MB of packages (Qt, ONNX Runtime, OpenCV and t
 
 ### macOS permissions
 
-macOS asks for two permissions, in **System Settings > Privacy & Security**. Grant both to the application that starts kvmferry (Terminal, iTerm, or `kvmferry.app`), then restart that application.
+macOS asks for two permissions, in **System Settings > Privacy & Security**. Grant both to the application that starts kvmferry (Terminal, iTerm, or `kvmferry.app`), **not to the browser** that shows the console. Then quit that application and start it again.
 
 - **Accessibility** — to send keys and focus the target window
 - **Screen Recording** — to capture the target window and see window titles

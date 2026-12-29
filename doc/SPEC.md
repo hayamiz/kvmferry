@@ -21,6 +21,7 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 - The target is focused, then typing waits 0.2 s. It does not start while a modifier key is held or Caps Lock is on.
 - Each key is held for half of the key interval. Shift changes get a slot of half an interval of their own.
 - Before every key, the target must still have the focus. Otherwise typing stops, so that the text cannot end up in another window. Shift is always released.
+- On macOS, sending or capturing without the needed permission fails with a message. macOS itself would drop the keys silently.
 - After a stop, the unsent text is selected in the text box.
 
 | Backend | How a key is sent |

@@ -13,6 +13,7 @@ import numpy as np
 import Quartz
 from AppKit import NSRunningApplication, NSWorkspace
 from ApplicationServices import (
+    AXIsProcessTrusted,
     AXIsProcessTrustedWithOptions,
     AXUIElementCopyAttributeValue,
     AXUIElementCreateApplication,
@@ -43,6 +44,13 @@ KEYCODES: dict[str, int] = {
     "IntlYen": 0x5D, "IntlRo": 0x5E,
 }  # fmt: skip
 
+_WHERE = (
+    "in System Settings > Privacy & Security for the application that started kvmferry "
+    "(such as Terminal), not for the target. Then restart that application."
+)
+_NO_ACCESSIBILITY = f"Keys cannot be sent: allow Accessibility {_WHERE}"
+_NO_SCREEN_RECORDING = f"The screen cannot be read: allow Screen Recording {_WHERE}"
+
 _MODIFIERS = (
     Quartz.kCGEventFlagMaskShift
     | Quartz.kCGEventFlagMaskControl
@@ -58,12 +66,11 @@ class MacBackend(Backend):
     def problems(self) -> list[str]:
         # Both checks make macOS show its permission dialog the first time.
         found = []
-        where = "in System Settings > Privacy & Security, then restart kvmferry."
         if not AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True}):
-            found.append(f"Keys cannot be sent: allow Accessibility {where}")
+            found.append(_NO_ACCESSIBILITY)
         if not Quartz.CGPreflightScreenCaptureAccess():
             Quartz.CGRequestScreenCaptureAccess()
-            found.append(f"The screen cannot be read: allow Screen Recording {where}")
+            found.append(_NO_SCREEN_RECORDING)
         return found
 
     def list_windows(self) -> list[Window]:
@@ -95,6 +102,8 @@ class MacBackend(Backend):
             running.activateWithOptions_(0)
 
     def capture(self, window: Window) -> np.ndarray:
+        if not Quartz.CGPreflightScreenCaptureAccess():
+            raise PlatformError(_NO_SCREEN_RECORDING)
         # The command line tool still captures a covered window by its ID on every macOS
         # version; the C function that did so is gone from the macOS 15 SDK.
         with tempfile.TemporaryDirectory(prefix="kvmferry-") as directory:
@@ -103,10 +112,7 @@ class MacBackend(Backend):
             subprocess.run(command, capture_output=True, check=False)
             image = cv2.imread(path) if os.path.exists(path) else None
         if image is None:
-            raise PlatformError(
-                "Cannot capture the target window. Was it closed, or is Screen Recording "
-                "not allowed?"
-            )
+            raise PlatformError("Cannot capture the target window. Was it closed?")
         return image[:, :, ::-1].copy()  # BGR to RGB
 
     def keyboard_state(self) -> KeyboardState:
@@ -117,6 +123,9 @@ class MacBackend(Backend):
         )
 
     def press(self, code: str) -> None:
+        # Without the permission macOS drops the events and reports no error.
+        if not AXIsProcessTrusted():
+            raise PlatformError(_NO_ACCESSIBILITY)
         self._post_key(code, True)
 
     def release(self, code: str) -> None:
