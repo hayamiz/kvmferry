@@ -1,0 +1,21 @@
+---
+title: macOSの実機で動作とビルドを確認する
+type: test
+priority: high
+status: open
+created: 2026-12-29
+updated: 2026-12-29
+---
+
+## Description
+
+macOSでは、まだ一度も動かしていない。使うAPIの名前がpyobjcにあることを、配布物の中身で確かめただけである。
+
+確認の手順は`README.md`の「Checking on a real machine」の1（疑似コンソール）。特に次の点を見る。
+
+- アクセシビリティと画面収録の許可を求める表示が出て、許可して再起動すると使えるか
+- `screencapture -l`で、kvmferryに隠れた窓もキャプチャできるか
+- 同じアプリに複数の窓があるとき、選んだ窓にフォーカスが移るか（窓は題名で照合している）
+- US／JP配列とも、記号を含む全文字が届くか
+- PyInstallerでビルドした`dist/kvmferry.app`が起動し、OCRまで動くか
+- 他のアプリが全画面表示のとき、kvmferryが見えるか
