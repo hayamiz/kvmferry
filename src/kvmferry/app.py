@@ -1,0 +1,473 @@
+"""The always-on-top helper window."""
+
+import threading
+from collections.abc import Callable
+
+import numpy as np
+from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFontDatabase,
+    QGuiApplication,
+    QImage,
+    QPainter,
+    QPixmap,
+    QTextCursor,
+)
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QSizePolicy,
+    QSpinBox,
+    QSplitter,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .layout import LAYOUTS, UnsupportedTextError, normalize, to_strokes
+from .ocr import TextReader
+from .platform import Backend, PlatformError, Window
+from .typist import Pace, TypingStopped, type_text
+
+COUNTDOWN_SECONDS = 3
+
+
+class Worker(QThread):
+    """Runs one function off the GUI thread and reports how it ended."""
+
+    succeeded = Signal(object)
+    failed = Signal(object)
+    progressed = Signal(int)
+
+    def __init__(self, parent: QWidget, work: Callable[["Worker"], object]):
+        super().__init__(parent)
+        self._work = work
+        self.finished.connect(self.deleteLater)
+
+    def run(self) -> None:
+        try:
+            result = self._work(self)
+        except Exception as exc:
+            self.failed.emit(exc)
+        else:
+            self.succeeded.emit(result)
+
+
+class ScreenView(QWidget):
+    """Shows the captured window. Dragging marks the part to read."""
+
+    region_changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._pixmap = QPixmap()
+        # Fractions of the image (left, top, right, bottom), so that the region still
+        # fits when the window is captured again at another size.
+        self._region: tuple[float, float, float, float] | None = None
+        self._drag_start: QPoint | None = None
+        self.setMinimumHeight(120)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setCursor(Qt.CursorShape.CrossCursor)
+
+    def sizeHint(self) -> QSize:
+        return QSize(480, 240)
+
+    def show_image(self, image: np.ndarray) -> None:
+        height, width, _ = image.shape
+        data = QImage(image.tobytes(), width, height, width * 3, QImage.Format.Format_RGB888)
+        self._pixmap = QPixmap.fromImage(data)
+        self.update()
+
+    def clear_region(self) -> None:
+        self._region = None
+        self.update()
+        self.region_changed.emit()
+
+    def has_region(self) -> bool:
+        return self._region is not None
+
+    def crop(self, image: np.ndarray) -> np.ndarray:
+        if self._region is None:
+            return image
+        height, width, _ = image.shape
+        left, top, right, bottom = self._region
+        return image[
+            int(top * height) : max(int(bottom * height), int(top * height) + 1),
+            int(left * width) : max(int(right * width), int(left * width) + 1),
+        ]
+
+    def _image_rect(self) -> QRect:
+        size = self._pixmap.deviceIndependentSize().toSize()
+        size.scale(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+        rect = QRect(QPoint(0, 0), size)
+        rect.moveCenter(self.rect().center())
+        return rect
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        if self._pixmap.isNull():
+            painter.drawText(
+                self.rect(),
+                Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+                "The target window appears here after “Read screen”.\n"
+                "Drag over the image to read only a part of it.",
+            )
+            return
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        area = self._image_rect()
+        painter.drawPixmap(area, self._pixmap)
+        if self._region:
+            left, top, right, bottom = self._region
+            marked = QRect(
+                area.x() + int(left * area.width()),
+                area.y() + int(top * area.height()),
+                int((right - left) * area.width()),
+                int((bottom - top) * area.height()),
+            )
+            painter.setPen(QColor(255, 140, 0))
+            painter.fillRect(marked, QColor(255, 140, 0, 50))
+            painter.drawRect(marked)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and not self._pixmap.isNull():
+            self._drag_start = event.position().toPoint()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_start is None:
+            return
+        area = self._image_rect()
+        dragged = QRect(self._drag_start, event.position().toPoint()).normalized() & area
+        if dragged.width() < 5 or dragged.height() < 5:
+            return
+        self._region = (
+            (dragged.left() - area.left()) / area.width(),
+            (dragged.top() - area.top()) / area.height(),
+            (dragged.right() - area.left()) / area.width(),
+            (dragged.bottom() - area.top()) / area.height(),
+        )
+        self.update()
+
+    def mouseReleaseEvent(self, _event) -> None:
+        if self._drag_start is not None:
+            self._drag_start = None
+            if self._region:
+                self.region_changed.emit()
+
+
+class MainWindow(QWidget):
+    def __init__(self, backend: Backend):
+        super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowTitle("kvmferry")
+        self._backend = backend
+        self._reader = TextReader()
+        self._worker: Worker | None = None
+        self._cancel = threading.Event()
+        self._image: np.ndarray | None = None
+        self._countdown = QTimer(self)
+        self._countdown.setInterval(1000)
+        self._countdown.timeout.connect(self._tick)
+        self._seconds_left = 0
+        self._after_countdown: Callable[[Window], None] | None = None
+
+        self.targets = QComboBox()
+        self.targets.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(self.refresh_targets)
+        target_row = QHBoxLayout()
+        target_row.addWidget(QLabel("Target:"))
+        target_row.addWidget(self.targets, 1)
+        target_row.addWidget(self.refresh_button)
+
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.clicked.connect(self.stop)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.status, 1)
+        status_row.addWidget(self.stop_button)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._build_type_tab(), "Type")
+        self.tabs.addTab(self._build_read_tab(), "Read")
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(target_row)
+        layout.addWidget(self.tabs, 1)
+        layout.addLayout(status_row)
+        self.resize(520, 420)
+
+        self._set_busy(False)
+        self.refresh_targets()
+        self.status.setText("\n".join(backend.problems()) or "Ready.")
+
+    def _build_type_tab(self) -> QWidget:
+        self.input = QPlainTextEdit()
+        self.input.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.input.setPlaceholderText(
+            "Text to type into the target window.\nSelect a part of it to send only that part."
+        )
+        self.layout_choice = QComboBox()
+        self.layout_choice.addItems(LAYOUTS)
+        self.layout_choice.setToolTip(
+            "Keyboard layout set on the remote server. Try the other one if symbols come out wrong."
+        )
+        self.key_delay = self._delay_box(Pace.key, "Raise this if characters get lost or repeated.")
+        self.line_delay = self._delay_box(Pace.line, "Extra wait after each Enter.")
+        self.final_enter = QCheckBox("Enter at the end")
+        self.send_button = QPushButton("Send")
+        self.send_button.clicked.connect(lambda: self._with_target(self._send))
+
+        options = QHBoxLayout()
+        for label, widget in (
+            ("Layout:", self.layout_choice),
+            ("Key interval:", self.key_delay),
+            ("After Enter:", self.line_delay),
+        ):
+            options.addWidget(QLabel(label))
+            options.addWidget(widget)
+        options.addStretch(1)
+        actions = QHBoxLayout()
+        actions.addWidget(self.final_enter)
+        actions.addStretch(1)
+        actions.addWidget(self.send_button)
+
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(self.input, 1)
+        layout.addLayout(options)
+        layout.addLayout(actions)
+        return tab
+
+    def _build_read_tab(self) -> QWidget:
+        self.screen = ScreenView()
+        self.screen.region_changed.connect(self._region_changed)
+        self.output = QPlainTextEdit()
+        self.output.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.output.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.output.setPlaceholderText("Recognized text. Check it before use: OCR makes mistakes.")
+        self.read_button = QPushButton("Read screen")
+        self.read_button.clicked.connect(lambda: self._with_target(self._read))
+        self.whole_button = QPushButton("Whole window")
+        self.whole_button.setToolTip("Forget the marked part and read the whole window.")
+        self.whole_button.clicked.connect(self.screen.clear_region)
+        self.copy_button = QPushButton("Copy")
+        self.copy_button.clicked.connect(self._copy)
+
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.addWidget(self.screen)
+        splitter.addWidget(self.output)
+        actions = QHBoxLayout()
+        actions.addWidget(self.read_button)
+        actions.addWidget(self.whole_button)
+        actions.addStretch(1)
+        actions.addWidget(self.copy_button)
+
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.addWidget(splitter, 1)
+        layout.addLayout(actions)
+        return tab
+
+    @staticmethod
+    def _delay_box(seconds: float, tip: str) -> QSpinBox:
+        box = QSpinBox()
+        box.setRange(2, 5000)
+        box.setSuffix(" ms")
+        box.setValue(round(seconds * 1000))
+        box.setToolTip(tip)
+        return box
+
+    # Target window
+
+    def refresh_targets(self) -> None:
+        selected = self.targets.currentData()
+        self.targets.clear()
+        self.targets.addItem(f"Window I click within {COUNTDOWN_SECONDS} seconds", None)
+        try:
+            windows = self._backend.list_windows()
+        except PlatformError as exc:
+            self.status.setText(str(exc))
+            return
+        for window in windows:
+            name = " — ".join(part for part in (window.title, window.app) if part)
+            self.targets.addItem(name or f"Window {window.id}", window)
+            if selected and window.id == selected.id:
+                self.targets.setCurrentIndex(self.targets.count() - 1)
+
+    def _with_target(self, action: Callable[[Window], None]) -> None:
+        """Call the action with the chosen window, after a countdown if it is not chosen yet."""
+        window = self.targets.currentData()
+        self._cancel.clear()
+        if window:
+            action(window)
+            return
+        self._after_countdown = action
+        self._seconds_left = COUNTDOWN_SECONDS
+        self._set_busy(True)
+        self.stop_button.setEnabled(True)
+        self._show_countdown()
+        self._countdown.start()
+
+    def _show_countdown(self) -> None:
+        self.status.setText(f"Click into the target window now … {self._seconds_left}")
+
+    def _tick(self) -> None:
+        self._seconds_left -= 1
+        if self._seconds_left > 0:
+            self._show_countdown()
+            return
+        self._countdown.stop()
+        self._set_busy(False)
+        try:
+            active = self._backend.active_window()
+            window = next((w for w in self._backend.list_windows() if w.id == active), None)
+        except PlatformError as exc:
+            self.status.setText(str(exc))
+            return
+        if window is None:
+            self.status.setText("No other window was clicked.")
+            return
+        self._after_countdown(window)
+
+    # Sending keys
+
+    def _send(self, window: Window) -> None:
+        cursor = self.input.textCursor()
+        if cursor.hasSelection():
+            start = cursor.selectionStart()
+            text = cursor.selectedText().replace("\u2029", "\n").replace("\u2028", "\n")
+        else:
+            start = 0
+            text = self.input.toPlainText()
+        text = normalize(text)
+        length = len(text)
+        if self.final_enter.isChecked() and not text.endswith("\n"):
+            text += "\n"
+        if not text:
+            self.status.setText("There is no text to send.")
+            return
+        layout = self.layout_choice.currentText()
+        pace = Pace(key=self.key_delay.value() / 1000, line=self.line_delay.value() / 1000)
+        try:
+            to_strokes(text, layout)  # Report bad characters before moving the focus.
+        except UnsupportedTextError as exc:
+            self.status.setText(f"Not sent: {exc}")
+            return
+
+        def work(worker: Worker) -> None:
+            type_text(
+                self._backend, window, text, layout, pace, self._cancel, worker.progressed.emit
+            )
+
+        def stopped(exc: Exception) -> None:
+            if not isinstance(exc, TypingStopped):
+                self.status.setText(f"Failed: {exc}")
+                return
+            self.status.setText(f"{exc} Sent {exc.sent} of {len(text)} characters.")
+            if 0 < exc.sent < length:
+                # Leave the rest selected, so that Send continues from there.
+                rest = self.input.textCursor()
+                rest.setPosition(start + exc.sent)
+                rest.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+                self.input.setTextCursor(rest)
+
+        def progressed(sent: int) -> None:
+            self.status.setText(f"Sent {sent} / {len(text)}")
+
+        def succeeded(_) -> None:
+            self.status.setText(f"Sent all {len(text)} characters.")
+
+        self._start(work, succeeded, stopped, progressed)
+        self.stop_button.setEnabled(True)
+
+    # Reading the screen
+
+    def _read(self, window: Window) -> None:
+        self.status.setText("Capturing …")
+        self._start(lambda _: self._backend.capture(window), self._captured, self._report)
+
+    def _captured(self, image: np.ndarray) -> None:
+        self._image = image
+        self.screen.show_image(image)
+        self._recognize()
+
+    def _region_changed(self) -> None:
+        self._set_busy(self._worker is not None)
+        if self._image is not None and self._worker is None:
+            self._recognize()
+
+    def _recognize(self) -> None:
+        image = self.screen.crop(self._image)
+        self.status.setText("Recognizing text …")
+        self._start(lambda _: self._reader.read(image), self._recognized, self._report)
+
+    def _recognized(self, text: str) -> None:
+        self.output.setPlainText(text)
+        self.status.setText(f"Read {len(text.splitlines())} lines." if text else "No text found.")
+
+    def _copy(self) -> None:
+        text = self.output.toPlainText()
+        QGuiApplication.clipboard().setText(text)
+        self.status.setText(f"Copied {len(text)} characters.")
+
+    # Running work in the background
+
+    def _start(
+        self,
+        work: Callable[[Worker], object],
+        succeeded: Callable[[object], None],
+        failed: Callable[[Exception], None],
+        progressed: Callable[[int], None] | None = None,
+    ) -> None:
+        worker = Worker(self, work)
+        self._worker = worker
+        self._set_busy(True)
+
+        def done(_) -> None:
+            self._worker = None
+            self._set_busy(False)
+
+        # "done" comes first: the other handlers may start the next worker.
+        worker.succeeded.connect(done)
+        worker.succeeded.connect(succeeded)
+        worker.failed.connect(done)
+        worker.failed.connect(failed)
+        if progressed:
+            worker.progressed.connect(progressed)
+        worker.start()
+
+    def _report(self, exc: Exception) -> None:
+        self.status.setText(f"Failed: {exc}")
+
+    def stop(self) -> None:
+        self._cancel.set()
+        if self._countdown.isActive():
+            self._countdown.stop()
+            self._set_busy(False)
+            self.status.setText("Stopped.")
+
+    def _set_busy(self, busy: bool) -> None:
+        for widget in (
+            self.targets,
+            self.refresh_button,
+            self.send_button,
+            self.read_button,
+            self.screen,
+        ):
+            widget.setEnabled(not busy)
+        self.input.setReadOnly(busy)
+        self.whole_button.setEnabled(not busy and self.screen.has_region())
+        self.stop_button.setEnabled(False)  # Whoever can be stopped enables it.
+
+    def closeEvent(self, event) -> None:
+        self._countdown.stop()
+        self._cancel.set()
+        if self._worker:
+            self._worker.wait()
+        super().closeEvent(event)

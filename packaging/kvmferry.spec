@@ -1,0 +1,23 @@
+# Build with: uv run --group build pyinstaller --noconfirm packaging/kvmferry.spec
+# PyInstaller cannot cross-build: run it on the OS that the result is for.
+import sys
+
+from PyInstaller.utils.hooks import collect_data_files
+
+analysis = Analysis(
+    ["launch.py"],
+    # The OCR models and their configuration.
+    datas=collect_data_files("rapidocr"),
+    hiddenimports=["rapidocr.inference_engine.onnxruntime"],
+    excludes=["tkinter"],
+)
+exe = EXE(
+    PYZ(analysis.pure),
+    analysis.scripts,
+    exclude_binaries=True,
+    name="kvmferry",
+    console=False,
+)
+bundle = COLLECT(exe, analysis.binaries, analysis.datas, name="kvmferry")
+if sys.platform == "darwin":
+    app = BUNDLE(bundle, name="kvmferry.app", bundle_identifier="io.github.hayamiz.kvmferry")

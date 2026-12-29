@@ -1,0 +1,25 @@
+[    1.234567] systemd[1]: Started Journal Service.
+[    2.345678] EXT4-fs (sda2): mounted filesystem with ordered data mode. Opts: 
+Ubuntu 24.04.5 LTS node01 tty1
+
+node01 login: root
+Password:
+Last login: Tue Dec 29 13:05:11 JST 2026 from 192.168.10.21 on pts/0
+root@node01:~# ip -br addr
+lo               UNKNOWN        127.0.0.1/8 ::1/128
+eno1             UP             192.168.10.101/24 fe80::d294:66ff:fe5a:1c0e/64
+eno2             DOWN
+root@node01:~# lsblk -o NAME,SIZE,TYPE,MOUNTPOINT
+NAME     SIZE TYPE MOUNTPOINT
+sda    447.1G disk
+|-sda1     1G part /boot/efi
+|-sda2     2G part /boot
+`-sda3 444.1G part /
+root@node01:~# grep -E '^(root|sshd):' /etc/passwd | cut -d: -f1,7
+root:/bin/bash
+sshd:/usr/sbin/nologin
+root@node01:~# echo "0O1lI|5S8B2Z" > /tmp/a_b-c.txt; ls -l /tmp/*.txt && cat $HO
+-rw-r--r-- 1 root root 13 Dec 29 13:06 /tmp/a_b-c.txt
+root@node01:~# dmesg | tail -n 5 | awk '{print $1, $NF}'
+root@node01:~# mount -t nfs4 10.0.0.5:/export/home /mnt && df -h /mnt
+root@node01:~# _

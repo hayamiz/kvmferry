@@ -1,0 +1,223 @@
+"""The real window against the fake console in Chrome, on a virtual X display.
+
+Skipped unless Xvfb, openbox, setxkbmap, Chrome and libxcb-cursor0 are installed.
+"""
+
+import ctypes.util
+import difflib
+import os
+import shutil
+import string
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+CHROME = shutil.which("google-chrome") or shutil.which("chromium")
+MISSING = [tool for tool in ("Xvfb", "openbox", "setxkbmap") if not shutil.which(tool)]
+if not CHROME:
+    MISSING.append("Chrome")
+
+
+def _has_xcb_cursor() -> bool:
+    try:
+        ctypes.CDLL("libxcb-cursor.so.0")
+    except OSError:
+        return False
+    return True
+
+
+if sys.platform == "linux" and not _has_xcb_cursor():
+    MISSING.append("libxcb-cursor0")
+
+pytestmark = pytest.mark.skipif(
+    sys.platform != "linux" or bool(MISSING), reason=f"needs Linux with {', '.join(MISSING)}"
+)
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+
+ALL_CHARACTERS = string.ascii_letters + string.digits + string.punctuation
+
+
+def wait_for(condition, timeout=15.0):
+    from PySide6.QtWidgets import QApplication
+
+    deadline = time.monotonic() + timeout
+    while not (result := condition()):
+        assert time.monotonic() < deadline, "timed out"
+        if QApplication.instance():
+            QApplication.processEvents()
+        time.sleep(0.01)
+    return result
+
+
+def screenshot(name):
+    from PySide6.QtTest import QTest
+
+    if directory := os.environ.get("KVMFERRY_SCREENSHOTS"):
+        QTest.qWait(500)  # Keeps handling events, so that the window gets painted.
+        subprocess.run(["import", "-window", "root", f"{directory}/{name}.png"], check=True)
+
+
+@pytest.fixture(scope="module")
+def display():
+    read_end, write_end = os.pipe()
+    server = subprocess.Popen(
+        ["Xvfb", "-displayfd", str(write_end), "-screen", "0", "1280x900x24", "-nolisten", "tcp"],
+        pass_fds=[write_end],
+        stderr=subprocess.DEVNULL,
+    )
+    os.close(write_end)
+    with os.fdopen(read_end) as pipe:
+        name = f":{pipe.readline().strip()}"
+    previous = {key: os.environ.get(key) for key in ("DISPLAY", "QT_QPA_PLATFORM")}
+    os.environ.update(DISPLAY=name, QT_QPA_PLATFORM="xcb")
+    manager = subprocess.Popen(["openbox"], stderr=subprocess.DEVNULL)
+    yield name
+    manager.terminate()
+    server.terminate()
+    for key, value in previous.items():
+        os.environ.pop(key) if value is None else os.environ.update({key: value})
+
+
+@pytest.fixture(scope="module")
+def window(display):
+    from PySide6.QtWidgets import QApplication
+
+    from kvmferry.app import MainWindow
+    from kvmferry.platform import create_backend
+
+    app = QApplication.instance() or QApplication([])
+    backend = wait_for(lambda: (b := create_backend()) and not b.problems() and b)
+    main = MainWindow(backend)
+    main.show()
+    yield main
+    main.close()
+    app.processEvents()
+
+
+@pytest.fixture
+def console(display, window, tmp_path, request):
+    """A Chrome window with the fake console, chosen as the target."""
+    from fake_console import FakeConsole
+
+    layout = getattr(request, "param", "US")
+    subprocess.run(["setxkbmap", layout.lower()], check=True)
+    server = FakeConsole()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    chrome = subprocess.Popen(
+        [
+            CHROME,
+            f"--app={server.url(layout)}",
+            f"--user-data-dir={tmp_path}",
+            "--window-position=0,0",
+            "--window-size=820,500",
+            *("--no-first-run", "--no-sandbox", "--disable-gpu", "--password-store=basic"),
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+    def choose() -> bool:
+        window.refresh_targets()
+        index = window.targets.findText("Fake virtual console", _contains())
+        window.targets.setCurrentIndex(max(index, 0))
+        return index > 0
+
+    wait_for(choose, timeout=30)
+    time.sleep(1)  # Let the page draw and start to listen.
+    window.layout_choice.setCurrentText(layout)
+    window.input.clear()
+    window.key_delay.setValue(10)
+    yield server
+    chrome.terminate()
+    chrome.wait()
+    server.shutdown()
+    server.server_close()
+
+
+def _contains():
+    from PySide6.QtCore import Qt
+
+    return Qt.MatchFlag.MatchContains
+
+
+def click(button):
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+
+
+def send(window, text):
+    window.input.setPlainText(text)
+    click(window.send_button)
+    wait_for(lambda: window.send_button.isEnabled(), timeout=30)
+
+
+@pytest.mark.parametrize("console", ["US", "JP"], indirect=True)
+def test_every_character_arrives(window, console):
+    text = f"{ALL_CHARACTERS}\necho  two  spaces\n"
+    send(window, text)
+    assert window.status.text() == f"Sent all {len(text)} characters."
+    wait_for(lambda: len(console.typed["byCode"]) >= len(text))
+    assert console.typed["byCode"] == text
+    # The X server has its own idea of the layout: a check on our tables.
+    assert console.typed["byKey"] == text
+
+
+def test_reads_what_the_console_shows_under_the_helper(window, console):
+    window.move(60, 60)  # Cover the console text with our own window.
+    send(window, "ip -br addr show dev eno1\n" * 8 + "systemctl status sshd.service")
+    click(window.read_button)
+    wait_for(lambda: window.read_button.isEnabled() and window.output.toPlainText(), timeout=60)
+    lines = window.output.toPlainText().splitlines()
+    for expected in ("Fake virtual console, US keyboard", "systemctl status sshd.service_"):
+        assert difflib.get_close_matches(expected, lines, cutoff=0.9), lines
+    screenshot("type")
+    window.tabs.setCurrentIndex(1)
+    screenshot("read")
+    window.tabs.setCurrentIndex(0)
+
+
+def test_stays_on_top_of_the_focused_target(window, console):
+    from Xlib import Xatom
+    from Xlib.display import Display
+
+    window._backend.activate(window.targets.currentData())
+    target = window.targets.currentData().id
+    wait_for(lambda: window._backend.active_window() == target)
+    root = Display().screen().root
+    atom = root.display.get_atom("_NET_CLIENT_LIST_STACKING")
+    stacking = root.get_full_property(atom, Xatom.WINDOW).value
+    assert stacking[-1] == window.winId()
+
+
+def test_typing_stops_when_the_focus_moves_and_resumes_from_there(window, console):
+    text = "0123456789" * 10
+    window.input.setPlainText(text)
+    window.key_delay.setValue(30)
+    click(window.send_button)
+    wait_for(lambda: len(console.typed["byCode"]) >= 20)
+    window.activateWindow()  # As if the user clicked our window.
+    wait_for(lambda: window.send_button.isEnabled())
+    assert "lost the focus" in window.status.text()
+    rest = window.input.textCursor().selectedText()
+    assert rest and text.endswith(rest)
+
+    click(window.send_button)
+    wait_for(lambda: window.send_button.isEnabled(), timeout=30)
+    wait_for(lambda: len(console.typed["byCode"]) >= len(text))
+    assert console.typed["byCode"] == text
+
+
+def test_target_can_be_picked_by_clicking_it(window, console):
+    target = window.targets.currentData()
+    window.targets.setCurrentIndex(0)
+    window.input.setPlainText("uptime")
+    click(window.send_button)
+    window._backend.activate(target)
+    wait_for(lambda: console.typed["byCode"] == "uptime")

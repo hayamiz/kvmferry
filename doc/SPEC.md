@@ -1,0 +1,55 @@
+# kvmferry specification
+
+## Purpose
+
+Virtual consoles (iDRAC and similar) accept only key presses and show only pixels. kvmferry carries text across in both directions: it types text into the console window, and reads the window back with OCR. It works from outside, on the window of any viewer, and needs nothing on the server or the BMC.
+
+## Technology
+
+| Part | Choice | Reason |
+|---|---|---|
+| Language | Python 3.11+, run with uv | The OCR stack exists as ready-made packages for all three OSes, and `uv run` starts it without a build on each |
+| GUI | PySide6 (Qt Widgets) | Always-on-top windows and a good text editor on all three OSes |
+| OCR | RapidOCR (PP-OCRv6 models on ONNX Runtime) | The models ship in the package: no separate installation, works offline, and reads Japanese. Tesseract would have to be installed separately on Windows and macOS |
+| Keys, windows, capture | One small backend per OS | Portable input libraries send *characters*, which consoles ignore or garble. A console needs key *positions* |
+
+## Typing
+
+- Keys are named by position (`KeyboardEvent.code`). The chosen layout is the one of the **remote** OS, because the console forwards positions and the remote OS turns them into characters.
+- Some consoles translate the *character* that the local OS produced instead. For those, choose the layout of the local keyboard.
+- Text is checked first. If any character is not on the layout, nothing is sent and the characters are listed with line and column.
+- The target is focused, then typing waits 0.2 s. It does not start while a modifier key is held or Caps Lock is on.
+- Each key is held for half of the key interval. Shift changes get a slot of half an interval of their own.
+- Before every key, the target must still have the focus. Otherwise typing stops, so that the text cannot end up in another window. Shift is always released.
+- After a stop, the unsent text is selected in the text box.
+
+| Backend | How a key is sent |
+|---|---|
+| Windows | `SendInput` with `KEYEVENTF_SCANCODE` |
+| macOS | `CGEventPost` with virtual key codes |
+| Linux | XTEST with key codes (Linux input code + 8) |
+
+## Reading
+
+- The backend captures the target window itself, not the screen area, so the helper may cover it.
+
+| Backend | How a window is captured |
+|---|---|
+| Windows | `PrintWindow` with `PW_RENDERFULLCONTENT` |
+| macOS | `/usr/sbin/screencapture -l<window id>` |
+| Linux | XComposite: the window is redirected off-screen from its first capture until kvmferry exits |
+
+- The marked region is stored as fractions of the window and applies to later captures. Marking a region reads the last picture again.
+- The OCR returns pieces of text with boxes. Pieces at the same height form a line, and spaces between them are restored from the width of a character cell.
+- Accuracy on an 80x25 screen in the VGA font is about 97 % of the characters (`tests/data/console.png`). A 640x400 screen takes about 1 s on a desktop CPU, a full 1920x1072 text screen about 7 s.
+
+## Window
+
+- One window, always on top, with the target at the top, the tabs **Type** and **Read**, and a status line.
+- The target is a window from the list, or the window that has the focus 3 seconds after the button is pressed.
+- Typing, capturing and OCR run in a background thread. Only one of them runs at a time.
+- Settings are not saved between runs.
+
+## Privacy
+
+Text, captures and OCR results stay in memory. On macOS, `screencapture` writes the picture to a private temporary directory, which is deleted right away. Nothing is logged or sent.

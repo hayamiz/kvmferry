@@ -1,0 +1,118 @@
+# kvmferry
+
+An always-on-top helper for virtual consoles such as iDRAC, iLO or IPMI KVM, where paste and copy do not work.
+
+- **Type** — sends the text in its text box to the target window as keystrokes
+- **Read** — captures the target window and turns what it shows into text with OCR
+- **Stays on top** — the helper floats above the console, and may cover it: reading still works
+
+Runs on Windows, macOS and Linux (X11). OCR runs on your machine: the text you type or read is neither logged nor sent over the network.
+
+## Installation
+
+You need [uv](https://docs.astral.sh/uv/), which also fetches Python. In a copy of this repository:
+
+```bash
+uv run kvmferry
+```
+
+The first run downloads about 250 MB of packages (Qt, ONNX Runtime, OpenCV and the OCR models). No other software is needed, except on Linux (see below).
+
+| OS | Requirements |
+|---|---|
+| Windows | Windows 10 or 11, 64-bit |
+| macOS | macOS 14 or later |
+| Linux | x86_64 with glibc 2.34 or later, an X11 session, and `libxcb-cursor0` (`sudo apt install libxcb-cursor0`) |
+
+### macOS permissions
+
+macOS asks for two permissions, in **System Settings > Privacy & Security**. Grant both to the application that starts kvmferry (Terminal, iTerm, or `kvmferry.app`), then restart that application.
+
+- **Accessibility** — to send keys and focus the target window
+- **Screen Recording** — to capture the target window and see window titles
+
+### Linux with Wayland
+
+Wayland does not let one application send keys to another. Either log in to an Xorg session, or start the browser that shows the console with `--ozone-platform=x11` (Chrome, Chromium, Edge) so that it runs under XWayland.
+
+## Usage
+
+1. Open the virtual console in a browser and click its screen once, so that it takes the keyboard.
+2. In kvmferry, choose that window under **Target** (**Refresh** updates the list). Or keep *Window I click within 3 seconds* and click the console after pressing a button.
+
+### Type
+
+Enter the text and press **Send**. kvmferry focuses the target and types.
+
+| Setting | Meaning |
+|---|---|
+| Layout | Keyboard layout set **on the remote server** (US or JP). Try the other one if symbols come out wrong |
+| Key interval | Time per key. Raise it (50–100 ms) if characters get lost or repeated |
+| After Enter | Extra wait after each line |
+| Enter at the end | Press Enter after the last line |
+
+- Line breaks are sent as Enter: a pasted multi-line text runs line by line.
+- Select a part of the text to send only that part.
+- To stop, press **Stop** or click any other window: typing ends as soon as the target loses the focus. The rest stays selected, and **Send** continues from there.
+- Only ASCII characters can be typed. Text with other characters is refused before anything is sent.
+- Turn off your input method (IME) and Caps Lock first.
+
+### Read
+
+Press **Read screen**. Drag over the picture to read only that part; the same part is used the next time, until you press **Whole window**. **Copy** puts the text on the clipboard.
+
+Check the result before you use it. The OCR confuses characters that look alike in console fonts (`1` `l` `I` `|`, `0` `O`) and sometimes drops a space.
+
+## Checking on a real machine
+
+So far only Linux has been tested, on a virtual X display. The steps below check the rest.
+
+**1. With the fake console** (no server needed), on each OS. It behaves like the remote end of a virtual console:
+
+```bash
+uv run python tools/fake_console.py
+```
+
+Open one of the two printed addresses in Chrome, Edge, Safari or Firefox, choose that window as the target, set **Layout** to match the page, and send this text:
+
+```
+abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789
+!"#$%&'()*+,-./:;<=>?@[\]^_`{|}~
+```
+
+- [ ] The page shows the same text, on the US page and on the JP page
+- [ ] Clicking another window while typing stops it, and **Send** continues from there
+- [ ] With Caps Lock on, kvmferry refuses to type
+- [ ] **Read screen** returns the text on the page, also while kvmferry covers it
+- [ ] kvmferry stays above the browser window
+
+**2. With the real console.** At a shell on the server, run `cat > /dev/null` first, so that nothing you send is executed:
+
+- [ ] The two lines above arrive unchanged. If symbols differ, switch **Layout**; if characters are missing, raise **Key interval**. Note the values that work
+- [ ] A long text (about 1000 characters) arrives without losses
+- [ ] **Read screen** on a full text screen gives usable text
+
+## Building an application
+
+PyInstaller builds a folder that runs without uv or Python. It cannot cross-build, so run this on each OS:
+
+```bash
+uv run --group build pyinstaller --noconfirm packaging/kvmferry.spec
+```
+
+| OS | Result |
+|---|---|
+| Windows | `dist\kvmferry\kvmferry.exe` |
+| macOS | `dist/kvmferry.app`. It has no developer signature: another Mac asks you to allow it in **Privacy & Security**, and after a rebuild the two permissions must be granted again |
+| Linux | `dist/kvmferry/kvmferry` |
+
+## Known limits
+
+- **Windows**: a console application that runs as administrator accepts keys only if kvmferry does too.
+- **macOS**: kvmferry may not appear above an application in full screen mode. Use a normal window.
+- **Minimized windows** cannot be read.
+- Special keys (Ctrl+Alt+Del, F keys, ...) are not sent. Use the console's own virtual keyboard.
+
+## Development
+
+See [DEVELOPMENT.md](DEVELOPMENT.md), and [doc/SPEC.md](doc/SPEC.md) for the design.
