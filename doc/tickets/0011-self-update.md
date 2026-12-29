@@ -28,6 +28,8 @@ catscopeの`--system-update`を参考にするが、同じ問題を持ち込ま�
 - `tests/test_update.py`：手元のHTTPサーバを相手に、成功、同じ版や古い版、壊れたファイル、起動しない版、中止、入れ替えの途中の失敗を確かめる
 - `packaging/check_update.py`：本物の配布ファイルで、更新から再起動までを通して確かめる。GitHub Actionsでも各OSで動かす
 
+2026-12-29に、GitHub ActionsのLinux、Windows、macOS（Appleシリコン、Intel）で、本物の配布ファイルを使い、手元のHTTPサーバからの更新と再起動が成功した。本物のGitHub Releasesからの更新は、最初のリリースのあとに確かめる。
+
 ### 決めること
 
 1. **起動時に自動で確認するか**。いまは、ボタンを押したときだけGitHubに接続する。
