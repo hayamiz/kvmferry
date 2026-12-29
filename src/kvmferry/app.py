@@ -15,6 +15,7 @@ from PySide6.QtGui import (
     QTextCursor,
 )
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QHBoxLayout,
@@ -35,6 +36,10 @@ from .platform import Backend, PlatformError, Window
 from .typist import Pace, TypingStopped, type_text
 
 COUNTDOWN_SECONDS = 3
+# Low enough to see the console behind the window, high enough to read our own text.
+TRANSLUCENT_OPACITY = 0.6
+TEXT_BOX_LINES = 8
+SPACING = 4
 
 
 class Worker(QThread):
@@ -58,6 +63,20 @@ class Worker(QThread):
             self.succeeded.emit(result)
 
 
+class TextBox(QPlainTextEdit):
+    """A small monospace editor. It grows with the window."""
+
+    def __init__(self, placeholder: str) -> None:
+        super().__init__()
+        self.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.setPlaceholderText(placeholder)
+        self.setMinimumHeight(self.fontMetrics().lineSpacing() * 3)
+
+    def sizeHint(self) -> QSize:
+        frame = 2 * (self.frameWidth() + round(self.document().documentMargin()))
+        return QSize(240, self.fontMetrics().lineSpacing() * TEXT_BOX_LINES + frame)
+
+
 class ScreenView(QWidget):
     """Shows the captured window. Dragging marks the part to read."""
 
@@ -70,12 +89,12 @@ class ScreenView(QWidget):
         # fits when the window is captured again at another size.
         self._region: tuple[float, float, float, float] | None = None
         self._drag_start: QPoint | None = None
-        self.setMinimumHeight(120)
+        self.setMinimumHeight(60)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setCursor(Qt.CursorShape.CrossCursor)
 
     def sizeHint(self) -> QSize:
-        return QSize(480, 240)
+        return QSize(200, 100)
 
     def show_image(self, image: np.ndarray) -> None:
         height, width, _ = image.shape
@@ -159,6 +178,13 @@ class ScreenView(QWidget):
                 self.region_changed.emit()
 
 
+def _tight(layout: QBoxLayout) -> QBoxLayout:
+    """Drop the margins, which are wide on macOS, and use a small spacing."""
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(SPACING)
+    return layout
+
+
 class MainWindow(QWidget):
     def __init__(self, backend: Backend):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
@@ -178,38 +204,44 @@ class MainWindow(QWidget):
         self.targets.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.clicked.connect(self.refresh_targets)
-        target_row = QHBoxLayout()
+        self.translucent_button = QPushButton("Translucent")
+        self.translucent_button.setCheckable(True)
+        self.translucent_button.setToolTip("See the console through this window.")
+        self.translucent_button.toggled.connect(
+            lambda on: self.setWindowOpacity(TRANSLUCENT_OPACITY if on else 1.0)
+        )
+        target_row = _tight(QHBoxLayout())
         target_row.addWidget(QLabel("Target:"))
         target_row.addWidget(self.targets, 1)
         target_row.addWidget(self.refresh_button)
+        target_row.addWidget(self.translucent_button)
 
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(self.stop)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        status_row = QHBoxLayout()
+        status_row = _tight(QHBoxLayout())
         status_row.addWidget(self.status, 1)
         status_row.addWidget(self.stop_button)
 
         self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)  # No frame around the page.
         self.tabs.addTab(self._build_type_tab(), "Type")
         self.tabs.addTab(self._build_read_tab(), "Read")
 
-        layout = QVBoxLayout(self)
+        layout = _tight(QVBoxLayout(self))
+        layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
         layout.addLayout(target_row)
         layout.addWidget(self.tabs, 1)
         layout.addLayout(status_row)
-        self.resize(520, 420)
 
         self._set_busy(False)
         self.refresh_targets()
         self.status.setText("\n".join(backend.problems()) or "Ready.")
 
     def _build_type_tab(self) -> QWidget:
-        self.input = QPlainTextEdit()
-        self.input.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.input.setPlaceholderText(
+        self.input = TextBox(
             "Text to type into the target window.\nSelect a part of it to send only that part."
         )
         self.layout_choice = QComboBox()
@@ -223,7 +255,7 @@ class MainWindow(QWidget):
         self.send_button = QPushButton("Send")
         self.send_button.clicked.connect(lambda: self._with_target(self._send))
 
-        options = QHBoxLayout()
+        options = _tight(QHBoxLayout())
         for label, widget in (
             ("Layout:", self.layout_choice),
             ("Key interval:", self.key_delay),
@@ -232,13 +264,13 @@ class MainWindow(QWidget):
             options.addWidget(QLabel(label))
             options.addWidget(widget)
         options.addStretch(1)
-        actions = QHBoxLayout()
+        actions = _tight(QHBoxLayout())
         actions.addWidget(self.final_enter)
         actions.addStretch(1)
         actions.addWidget(self.send_button)
 
         tab = QWidget()
-        layout = QVBoxLayout(tab)
+        layout = _tight(QVBoxLayout(tab))
         layout.addWidget(self.input, 1)
         layout.addLayout(options)
         layout.addLayout(actions)
@@ -247,10 +279,8 @@ class MainWindow(QWidget):
     def _build_read_tab(self) -> QWidget:
         self.screen = ScreenView()
         self.screen.region_changed.connect(self._region_changed)
-        self.output = QPlainTextEdit()
-        self.output.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.output = TextBox("Recognized text. Check it before use: OCR makes mistakes.")
         self.output.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-        self.output.setPlaceholderText("Recognized text. Check it before use: OCR makes mistakes.")
         self.read_button = QPushButton("Read screen")
         self.read_button.clicked.connect(lambda: self._with_target(self._read))
         self.whole_button = QPushButton("Whole window")
@@ -259,17 +289,17 @@ class MainWindow(QWidget):
         self.copy_button = QPushButton("Copy")
         self.copy_button.clicked.connect(self._copy)
 
-        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(self.screen)
         splitter.addWidget(self.output)
-        actions = QHBoxLayout()
+        actions = _tight(QHBoxLayout())
         actions.addWidget(self.read_button)
         actions.addWidget(self.whole_button)
         actions.addStretch(1)
         actions.addWidget(self.copy_button)
 
         tab = QWidget()
-        layout = QVBoxLayout(tab)
+        layout = _tight(QVBoxLayout(tab))
         layout.addWidget(splitter, 1)
         layout.addLayout(actions)
         return tab

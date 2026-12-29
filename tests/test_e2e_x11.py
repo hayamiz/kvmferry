@@ -196,6 +196,13 @@ def test_stays_on_top_of_the_focused_target(window, console):
     assert stacking[-1] == window.winId()
 
 
+def test_window_can_be_made_translucent(window):
+    click(window.translucent_button)
+    assert window.windowOpacity() == pytest.approx(0.6, abs=0.01)
+    click(window.translucent_button)
+    assert window.windowOpacity() == 1.0
+
+
 def test_typing_stops_when_the_focus_moves_and_resumes_from_there(window, console):
     text = "0123456789" * 10
     window.input.setPlainText(text)

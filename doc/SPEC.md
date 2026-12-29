@@ -46,7 +46,8 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 
 ## Window
 
-- One window, always on top, with the target at the top, the tabs **Type** and **Read**, and a status line.
+- One window, always on top, with the target at the top, the tabs **Type** and **Read**, and a status line. It starts small, with a text box of 8 lines, and can be resized.
+- **Translucent** switches the window's opacity between 100 % and 60 %.
 - The target is a window from the list, or the window that has the focus 3 seconds after the button is pressed.
 - Typing, capturing and OCR run in a background thread. Only one of them runs at a time.
 - Settings are not saved between runs.
