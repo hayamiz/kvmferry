@@ -53,7 +53,7 @@ Enter the text and press **Send**. KVM Ferry focuses the target and types.
 | After Enter | Extra wait after each line |
 | Enter at the end | Press Enter after the last line |
 
-- Line breaks are sent as Enter: a pasted multi-line text runs line by line.
+- Line breaks are sent as Enter: a pasted multi-line text runs line by line. The numbers on the left count these lines. **↳** marks a line that only wraps to fit the window: no Enter is sent there.
 - Select a part of the text to send only that part.
 - To stop, press **Stop** or click any other window: typing ends as soon as the target loses the focus. The rest stays selected, and **Send** continues from there.
 - Only ASCII characters can be typed. Text with other characters is refused before anything is sent.

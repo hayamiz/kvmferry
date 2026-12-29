@@ -204,6 +204,26 @@ def test_window_can_be_made_translucent(window):
     assert window.windowOpacity() == 1.0
 
 
+def test_wrapped_lines_are_told_from_separate_ones(window):
+    from PySide6.QtGui import QTextCursor
+
+    def labels():
+        return [label for _, label in window.input.rows()]
+
+    window.input.setPlainText("short\n" + "x" * 100 + "\n\nlast")
+    wrapped = labels()
+    marks = wrapped.count("↳")
+    assert marks >= 1
+    assert wrapped == ["1", "2", *["↳"] * marks, "3", "4"]
+
+    window.input.setPlainText("\n".join("y" * 100 for _ in range(120)))
+    window.input.moveCursor(QTextCursor.MoveOperation.End)
+    assert "120" in labels()
+    assert "1" not in labels()
+    window.input.clear()
+    assert labels() == ["1"]
+
+
 def test_ctrl_c_in_the_terminal_quits(display, window):
     app = subprocess.Popen([sys.executable, "-m", "kvmferry"])
     try:

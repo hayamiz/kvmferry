@@ -11,7 +11,10 @@ from PySide6.QtGui import (
     QGuiApplication,
     QImage,
     QPainter,
+    QPaintEvent,
+    QPalette,
     QPixmap,
+    QResizeEvent,
     QTextCursor,
 )
 from PySide6.QtWidgets import (
@@ -40,6 +43,8 @@ COUNTDOWN_SECONDS = 3
 # Low enough to see the console behind the window, high enough to read our own text.
 TRANSLUCENT_OPACITY = 0.6
 TEXT_BOX_LINES = 8
+# Not U+21AA, which some systems draw as a color emoji.
+WRAP_MARK = "↳"
 SPACING = 4
 
 
@@ -76,6 +81,65 @@ class TextBox(QPlainTextEdit):
     def sizeHint(self) -> QSize:
         frame = 2 * (self.frameWidth() + round(self.document().documentMargin()))
         return QSize(240, self.fontMetrics().lineSpacing() * TEXT_BOX_LINES + frame)
+
+
+class NumberedTextBox(TextBox):
+    """Tells wrapped lines from separate ones, because each line break is sent as Enter.
+
+    A margin on the left has a number where a line starts and a mark where it goes on.
+    """
+
+    def __init__(self, placeholder: str) -> None:
+        super().__init__(placeholder)
+        self._margin = _Margin(self)
+        self.blockCountChanged.connect(self._fit_margin)
+        self.updateRequest.connect(lambda *_: self._margin.update())
+        self._fit_margin()
+
+    def rows(self) -> list[tuple[int, str]]:
+        """The top and the label of each row in view."""
+        rows = []
+        block = self.firstVisibleBlock()
+        top = self.blockBoundingGeometry(block).translated(self.contentOffset()).top()
+        while block.isValid() and top < self.viewport().height():
+            height = self.blockBoundingRect(block).height()
+            layout = block.layout()
+            for i in range(layout.lineCount()):
+                label = WRAP_MARK if i else str(block.blockNumber() + 1)
+                rows.append((round(top + layout.lineAt(i).y()), label))
+            top += height
+            block = block.next()
+        return rows
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_margin()
+
+    def _fit_margin(self) -> None:
+        digits = max(2, len(str(self.blockCount())))
+        width = self.fontMetrics().horizontalAdvance("9") * digits + 2 * SPACING
+        self.setViewportMargins(width, 0, 0, 0)
+        area = self.contentsRect()
+        self._margin.setGeometry(area.left(), area.top(), width, area.height())
+
+
+class _Margin(QWidget):
+    def __init__(self, box: NumberedTextBox) -> None:
+        super().__init__(box)
+        self._box = box
+        self.setFont(box.font())
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        painter = QPainter(self)
+        palette = self.palette()
+        painter.fillRect(self.rect(), palette.window())
+        painter.setPen(palette.color(QPalette.ColorRole.PlaceholderText))
+        height = self.fontMetrics().lineSpacing()
+        for top, label in self._box.rows():
+            area = QRect(0, top, self.width() - SPACING, height)
+            painter.drawText(
+                area, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, label
+            )
 
 
 class ScreenView(QWidget):
@@ -242,7 +306,7 @@ class MainWindow(QWidget):
         self.status.setText("\n".join(backend.problems()) or "Ready.")
 
     def _build_type_tab(self) -> QWidget:
-        self.input = TextBox(
+        self.input = NumberedTextBox(
             "Text to type into the target window.\nSelect a part of it to send only that part."
         )
         self.layout_choice = QComboBox()
