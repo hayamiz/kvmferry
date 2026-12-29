@@ -17,7 +17,7 @@ macOSでは、まだ一度も動かしていない。使うAPIの名前がpyobjc
 - `screencapture -l`で、kvmferryに隠れた窓もキャプチャできるか
 - 同じアプリに複数の窓があるとき、選んだ窓にフォーカスが移るか（窓は題名で照合している）
 - US／JP配列とも、記号を含む全文字が届くか
-- PyInstallerでビルドした`dist/kvmferry.app`が起動し、OCRまで動くか
+- `packaging/build-macos.sh`でビルドした`.dmg`からインストールしたアプリが起動し、OCRまで動くか（手順は`README.md`の「macOS installer」）
 - 他のアプリが全画面表示のとき、kvmferryが見えるか
 
 ### 経過

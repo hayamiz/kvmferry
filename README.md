@@ -103,8 +103,35 @@ uv run --group build pyinstaller --noconfirm packaging/kvmferry.spec
 | OS | Result |
 |---|---|
 | Windows | `dist\kvmferry\kvmferry.exe` |
-| macOS | `dist/kvmferry.app`. It has no developer signature: another Mac asks you to allow it in **Privacy & Security**, and after a rebuild the two permissions must be granted again |
+| macOS | `dist/kvmferry.app` (see below for an installer) |
 | Linux | `dist/kvmferry/kvmferry` |
+
+### macOS installer
+
+On a Mac with uv, build a disk image to install from:
+
+```bash
+./packaging/build-macos.sh
+open dist/kvmferry-*.dmg
+```
+
+The image is made for the processor of the Mac that builds it (Apple silicon or Intel).
+
+1. Drag **kvmferry** onto **Applications** in the window that opens, then eject the disk image.
+2. Start kvmferry from Applications. Allow **Accessibility** and **Screen Recording** for **kvmferry** in **System Settings > Privacy & Security**. What you allowed for the terminal does not count here.
+3. Quit kvmferry and start it again. It shows *Ready.* when both are allowed.
+
+The application has no Apple developer signature, which has two effects:
+
+- **On another Mac**, macOS refuses to open it the first time. Go to **System Settings > Privacy & Security** and press **Open Anyway**.
+- **After installing a new build**, the old permissions no longer apply, although the switches still look on. Remove them, then start kvmferry and allow both again:
+
+  ```bash
+  tccutil reset Accessibility io.github.hayamiz.kvmferry
+  tccutil reset ScreenCapture io.github.hayamiz.kvmferry
+  ```
+
+To uninstall, run these two commands and move kvmferry from Applications to the Trash.
 
 ## Known limits
 

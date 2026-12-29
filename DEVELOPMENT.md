@@ -16,7 +16,7 @@ src/kvmferry/
     ├── macos.py      # Quartz events, Accessibility, screencapture (pyobjc)
     └── x11.py        # XTEST, EWMH, XComposite (python-xlib)
 tools/fake_console.*  # A stand-in for a BMC's HTML5 console
-packaging/            # PyInstaller configuration
+packaging/            # PyInstaller configuration, and the script for the macOS disk image
 tests/
 ```
 
