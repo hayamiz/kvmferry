@@ -1,0 +1,118 @@
+# Builds and checks the package for each system. For a version tag, it also makes a
+# draft release from them. Push tags with packaging/release.sh.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    # Notice a broken build before the next release.
+    branches: [master]
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - pyproject.toml
+      - uv.lock
+      - src/kvmferry/__main__.py
+      - src/kvmferry/platform/**
+      - src/kvmferry/update.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_PYTHON: "3.13"
+  UV_PYTHON_PREFERENCE: only-managed
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Check the version, the notes and the license
+        if: github.ref_type == 'tag'
+        run: |
+          uv run python packaging/release_notes.py "${GITHUB_REF_NAME}"
+          test -f LICENSE
+      - name: Install what the window tests need
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy xvfb openbox x11-xkb-utils libxcb-cursor0
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest -v
+
+  package:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          # An old version, because the package needs a C library at least as new.
+          - ubuntu-22.04
+          - windows-2025
+          - macos-15 # Apple silicon
+          - macos-15-intel
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install what Qt needs
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy xvfb openbox libxcb-cursor0 libxkbcommon-x11-0 libegl1 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0
+      - run: uv run pytest -q --ignore tests/test_e2e_x11.py
+      - name: Build
+        run: uv run --group build python packaging/build.py
+      - name: Update a copy of the package to itself
+        run: |
+          if [ "${RUNNER_OS}" = Linux ]; then
+            xvfb-run -a sh -c "openbox & sleep 1; uv run python packaging/check_update.py"
+          else
+            uv run python packaging/check_update.py
+          fi
+      # Test builds are not kept: only releases are for distribution.
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with:
+          name: ${{ matrix.os }}
+          path: dist/kvmferry-*-*.*
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          uv run python packaging/release_notes.py "${GITHUB_REF_NAME}" > notes.md
+          cd packages
+          sha256sum kvmferry-* > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "${GITHUB_REF_NAME}" --draft --verify-tag \
+            --title "KVM Ferry ${GITHUB_REF_NAME}" --notes-file ../notes.md \
+            kvmferry-* SHA256SUMS

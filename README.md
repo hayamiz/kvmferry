@@ -99,19 +99,25 @@ abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789
 - [ ] A long text (about 1000 characters) arrives without losses
 - [ ] **Read screen** on a full text screen gives usable text
 
+## Updating
+
+**Check for updates** under **About** asks GitHub for a newer release. If there is one, the button changes to **Update to … and restart**. The new version is downloaded, checked, and put in place of the old one. If anything goes wrong, the old version stays. KVM Ferry connects to the network only when you press this button.
+
+This works for a packaged application in a folder that you can write to. If you run KVM Ferry with `uv run`, use `git pull`.
+
 ## Building an application
 
 PyInstaller builds a folder that runs without uv or Python. It cannot cross-build, so run this on each OS:
 
 ```bash
-uv run --group build pyinstaller --noconfirm packaging/kvmferry.spec
+uv run --group build python packaging/build.py
 ```
 
-| OS | Result |
-|---|---|
-| Windows | `dist\kvmferry\kvmferry.exe` |
-| macOS | `dist/KVM Ferry.app` (see below for an installer) |
-| Linux | `dist/kvmferry/kvmferry` |
+| OS | Application | Package |
+|---|---|---|
+| Windows | `dist\kvmferry\kvmferry.exe` | `dist\kvmferry-<version>-windows-<processor>.zip` |
+| macOS | `dist/KVM Ferry.app` | `dist/kvmferry-<version>-macos-<processor>.dmg` (see below) |
+| Linux | `dist/kvmferry/kvmferry` | `dist/kvmferry-<version>-linux-<processor>.tar.gz` |
 
 ### macOS installer
 

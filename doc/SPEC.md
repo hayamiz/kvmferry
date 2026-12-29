@@ -45,9 +45,16 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 - The OCR returns pieces of text with boxes. Pieces at the same height form a line, and spaces between them are restored from the width of a character cell.
 - Accuracy on an 80x25 screen in the VGA font is about 97 % of the characters (`tests/data/console.png`). A 640x400 screen takes about 1 s on a desktop CPU, a full 1920x1072 text screen about 7 s.
 
+## Updates
+
+- Packages are published as GitHub releases, one per system, with a `SHA256SUMS` file. The checksums detect damage; they are not a signature.
+- The application contacts GitHub only when the user presses **Check for updates**. Only a version with a higher number is offered, so that an update never goes back.
+- The package is downloaded to a hidden folder next to the application. Its checksum must match and the new version must start before anything is replaced.
+- The new copy then replaces the files, because Windows does not let a program replace its own. It exchanges only the parts that the package contains. If that fails, it puts the old ones back. In both cases it starts the application, which tells the result and deletes the hidden folder.
+
 ## Window
 
-- One window, always on top, with the target at the top, the tabs **Type** and **Read**, and a status line. It starts small, with a text box of 8 lines, and can be resized.
+- One window, always on top, with the target at the top, the tabs **Type**, **Read** and **About**, and a status line. It starts small, with a text box of 8 lines, and can be resized.
 - The text box under **Type** wraps long lines. Its left margin has a number where a line starts and `↳` where a wrapped line goes on, because only real line breaks are sent as Enter.
 - **Fold** hides everything but its own button, which stays where it was, and **Unfold** restores the window's size. A window unfolded at an edge of the screen moves into view, and back to that place when it is folded again.
 - **Translucent** switches the window's opacity between 100 % and 60 %.

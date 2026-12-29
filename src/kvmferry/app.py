@@ -3,6 +3,7 @@
 import threading
 from collections.abc import Callable
 from html import escape
+from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, Signal
@@ -34,7 +35,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_NAME
+from . import APP_NAME, __version__, update
 from .layout import (
     LAYOUT_TEST,
     LAYOUTS,
@@ -318,6 +319,7 @@ class MainWindow(QWidget):
         self.tabs.setDocumentMode(True)  # No frame around the page.
         self.tabs.addTab(self._build_type_tab(), "Type")
         self.tabs.addTab(self._build_read_tab(), "Read")
+        self.tabs.addTab(self._build_about_tab(), "About")
 
         layout = _tight(QVBoxLayout(self))
         layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
@@ -401,6 +403,24 @@ class MainWindow(QWidget):
         tab = QWidget()
         layout = _tight(QVBoxLayout(tab))
         layout.addWidget(splitter, 1)
+        layout.addLayout(actions)
+        return tab
+
+    def _build_about_tab(self) -> QWidget:
+        self._release: update.Release | None = None
+        self.release_notes = TextBox("What is new appears here when there is an update.")
+        self.release_notes.setReadOnly(True)
+        self.update_button = QPushButton("Check for updates")
+        self.update_button.clicked.connect(self._check_or_update)
+
+        actions = _tight(QHBoxLayout())
+        actions.addWidget(QLabel(f"{APP_NAME} {__version__}"))
+        actions.addStretch(1)
+        actions.addWidget(self.update_button)
+
+        tab = QWidget()
+        layout = _tight(QVBoxLayout(tab))
+        layout.addWidget(self.release_notes, 1)
         layout.addLayout(actions)
         return tab
 
@@ -617,6 +637,54 @@ class MainWindow(QWidget):
         QGuiApplication.clipboard().setText(text)
         self.status.setText(f"Copied {len(text)} characters.")
 
+    # Updating
+
+    def _check_or_update(self) -> None:
+        if self._release:
+            self._update(self._release)
+            return
+        self.status.setText("Looking for a newer version …")
+        self._start(lambda _: update.find_update(), self._checked, self._report)
+
+    def _checked(self, release: update.Release | None) -> None:
+        if release is None:
+            self.status.setText("There is no newer version.")
+            return
+        self._release = release
+        self.release_notes.setPlainText(release.notes)
+        self.update_button.setText(f"Update to {release.version} and restart")
+        self.update_button.setToolTip("The text under Type is not kept.")
+        self.status.setText(f"Version {release.version} is available.")
+
+    def _update(self, release: update.Release) -> None:
+        def progressed(percent: int) -> None:
+            self.status.setText(
+                f"Downloading … {percent} %" if percent < 100 else "Checking the new version …"
+            )
+
+        def failed(exc: Exception) -> None:
+            if self._cancel.is_set():
+                self.status.setText("Stopped.")
+            else:
+                self._report(exc)
+
+        self._cancel.clear()
+        progressed(0)
+        self._start(
+            lambda worker: update.prepare(release, worker.progressed.emit, self._cancel),
+            self._restart,
+            failed,
+            progressed,
+        )
+        self.stop_button.setEnabled(True)
+
+    def _restart(self, staging: Path) -> None:
+        update.start_finishing(staging)
+        self.close()
+
+    def show_update_outcome(self, staging: Path) -> None:
+        self.status.setText("\n".join([update.outcome(staging), *self._backend.problems()]))
+
     # Running work in the background
 
     def _start(
@@ -660,6 +728,7 @@ class MainWindow(QWidget):
             self.test_button,
             self.send_button,
             self.read_button,
+            self.update_button,
             self.screen,
         ):
             widget.setEnabled(not busy)

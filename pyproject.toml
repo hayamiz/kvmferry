@@ -1,6 +1,6 @@
 [project]
 name = "kvmferry"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Always-on-top helper that types text into a virtual console window and reads its screen back with OCR"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -11,6 +11,7 @@ dependencies = [
     "opencv-python-headless<5",
     "pyside6-essentials>=6.8",
     "rapidocr>=3.10,<4",
+    "requests>=2.32",
     "python-xlib>=0.33; sys_platform == 'linux'",
     "pyobjc-framework-applicationservices>=11; sys_platform == 'darwin'",
     "pyobjc-framework-cocoa>=11; sys_platform == 'darwin'",
@@ -30,6 +31,9 @@ build = ["pyinstaller>=6.11"]
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/kvmferry/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kvmferry"]

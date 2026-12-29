@@ -218,7 +218,6 @@ wheels = [
 
 [[package]]
 name = "kvmferry"
-version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -232,6 +231,7 @@ dependencies = [
     { name = "pyside6-essentials" },
     { name = "python-xlib", marker = "sys_platform == 'linux'" },
     { name = "rapidocr" },
+    { name = "requests" },
 ]
 
 [package.dev-dependencies]
@@ -254,6 +254,7 @@ requires-dist = [
     { name = "pyside6-essentials", specifier = ">=6.8" },
     { name = "python-xlib", marker = "sys_platform == 'linux'", specifier = ">=0.33" },
     { name = "rapidocr", specifier = ">=3.10,<4" },
+    { name = "requests", specifier = ">=2.32" },
 ]
 
 [package.metadata.requires-dev]

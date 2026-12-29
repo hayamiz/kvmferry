@@ -5,6 +5,7 @@ import os
 import signal
 import socket
 import sys
+from pathlib import Path
 
 from . import APP_NAME, __version__
 
@@ -12,7 +13,15 @@ from . import APP_NAME, __version__
 def main() -> int:
     parser = argparse.ArgumentParser(prog="kvmferry", description=sys.modules[__package__].__doc__)
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
-    parser.parse_args()
+    # The two steps of an update that run in a new process (see update.py).
+    parser.add_argument("--finish-update", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--after-update", type=Path, help=argparse.SUPPRESS)
+    options = parser.parse_args()
+
+    if options.finish_update:
+        from . import update
+
+        return update.finish(options.finish_update)
 
     if sys.platform.startswith("linux"):
         # Wayland has no way to keep a window on top; through XWayland it works.
@@ -31,6 +40,8 @@ def main() -> int:
         QMessageBox.critical(None, APP_NAME, str(exc))
         return 1
     window.show()
+    if options.after_update:
+        window.show_update_outcome(options.after_update)
     interrupts = _close_on_ctrl_c(window)  # noqa: F841 - must live as long as the event loop.
     return app.exec()
 

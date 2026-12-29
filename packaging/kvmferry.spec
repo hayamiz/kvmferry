@@ -2,14 +2,17 @@
 # PyInstaller cannot cross-build: run it on the OS that the result is for.
 import sys
 
+sys.path.insert(0, SPECPATH)
+
 from PyInstaller.utils.hooks import collect_data_files
 
 from kvmferry import APP_NAME, __version__
+from third_party import license_files
 
 analysis = Analysis(
     ["launch.py"],
     # The OCR models and their configuration.
-    datas=collect_data_files("rapidocr"),
+    datas=collect_data_files("rapidocr") + license_files(),
     hiddenimports=["rapidocr.inference_engine.onnxruntime"],
     excludes=["tkinter"],
 )
