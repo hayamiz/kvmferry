@@ -7,6 +7,7 @@ import ctypes.util
 import difflib
 import os
 import shutil
+import signal
 import string
 import subprocess
 import sys
@@ -201,6 +202,16 @@ def test_window_can_be_made_translucent(window):
     assert window.windowOpacity() == pytest.approx(0.6, abs=0.01)
     click(window.translucent_button)
     assert window.windowOpacity() == 1.0
+
+
+def test_ctrl_c_in_the_terminal_quits(display, window):
+    app = subprocess.Popen([sys.executable, "-m", "kvmferry"])
+    try:
+        wait_for(lambda: any(w.pid == app.pid for w in window._backend.list_windows()))
+        app.send_signal(signal.SIGINT)
+        assert app.wait(timeout=10) == 0
+    finally:
+        app.kill()
 
 
 def test_typing_stops_when_the_focus_moves_and_resumes_from_there(window, console):
