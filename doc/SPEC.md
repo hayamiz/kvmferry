@@ -1,8 +1,8 @@
-# kvmferry specification
+# KVM Ferry specification
 
 ## Purpose
 
-Virtual consoles (iDRAC and similar) accept only key presses and show only pixels. kvmferry carries text across in both directions: it types text into the console window, and reads the window back with OCR. It works from outside, on the window of any viewer, and needs nothing on the server or the BMC.
+Virtual consoles (iDRAC and similar) accept only key presses and show only pixels. KVM Ferry carries text across in both directions: it types text into the console window, and reads the window back with OCR. It works from outside, on the window of any viewer, and needs nothing on the server or the BMC.
 
 ## Technology
 
@@ -38,7 +38,7 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 |---|---|
 | Windows | `PrintWindow` with `PW_RENDERFULLCONTENT` |
 | macOS | `/usr/sbin/screencapture -l<window id>` |
-| Linux | XComposite: the window is redirected off-screen from its first capture until kvmferry exits |
+| Linux | XComposite: the window is redirected off-screen from its first capture until KVM Ferry exits |
 
 - The marked region is stored as fractions of the window and applies to later captures. Marking a region reads the last picture again.
 - The OCR returns pieces of text with boxes. Pieces at the same height form a line, and spaces between them are restored from the width of a character cell.

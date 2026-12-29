@@ -4,7 +4,7 @@ import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
-from kvmferry import __version__
+from kvmferry import APP_NAME, __version__
 
 analysis = Analysis(
     ["launch.py"],
@@ -24,8 +24,8 @@ bundle = COLLECT(exe, analysis.binaries, analysis.datas, name="kvmferry")
 if sys.platform == "darwin":
     app = BUNDLE(
         bundle,
-        name="kvmferry.app",
-        # macOS ties the granted permissions to this name and to the signature.
+        name=f"{APP_NAME}.app",
+        # macOS ties the granted permissions to this identifier and to the signature.
         bundle_identifier="io.github.hayamiz.kvmferry",
         version=__version__,
         # The oldest version that the Qt and ONNX Runtime packages support.

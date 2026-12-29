@@ -1,4 +1,4 @@
-# kvmferry
+# KVM Ferry
 
 An always-on-top helper for virtual consoles such as iDRAC, iLO or IPMI KVM, where paste and copy do not work.
 
@@ -26,7 +26,7 @@ The first run downloads about 250 MB of packages (Qt, ONNX Runtime, OpenCV and t
 
 ### macOS permissions
 
-macOS asks for two permissions, in **System Settings > Privacy & Security**. Grant both to the application that starts kvmferry (Terminal, iTerm, or `kvmferry.app`), **not to the browser** that shows the console. Then quit that application and start it again.
+macOS asks for two permissions, in **System Settings > Privacy & Security**. Grant both to the application that starts KVM Ferry (Terminal, iTerm, or `KVM Ferry.app`), **not to the browser** that shows the console. Then quit that application and start it again.
 
 - **Accessibility** — to send keys and focus the target window
 - **Screen Recording** — to capture the target window and see window titles
@@ -38,13 +38,13 @@ Wayland does not let one application send keys to another. Either log in to an X
 ## Usage
 
 1. Open the virtual console in a browser and click its screen once, so that it takes the keyboard.
-2. In kvmferry, choose that window under **Target** (**Refresh** updates the list). Or keep *Window I click within 3 seconds* and click the console after pressing a button.
+2. In KVM Ferry, choose that window under **Target** (**Refresh** updates the list). Or keep *Window I click within 3 seconds* and click the console after pressing a button.
 
-**Translucent** lets you see the console through kvmferry. On Linux it works only on a desktop with a compositor.
+**Translucent** lets you see the console through KVM Ferry. On Linux it works only on a desktop with a compositor.
 
 ### Type
 
-Enter the text and press **Send**. kvmferry focuses the target and types.
+Enter the text and press **Send**. KVM Ferry focuses the target and types.
 
 | Setting | Meaning |
 |---|---|
@@ -84,9 +84,9 @@ abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789
 
 - [ ] The page shows the same text, on the US page and on the JP page
 - [ ] Clicking another window while typing stops it, and **Send** continues from there
-- [ ] With Caps Lock on, kvmferry refuses to type
-- [ ] **Read screen** returns the text on the page, also while kvmferry covers it
-- [ ] kvmferry stays above the browser window
+- [ ] With Caps Lock on, KVM Ferry refuses to type
+- [ ] **Read screen** returns the text on the page, also while KVM Ferry covers it
+- [ ] KVM Ferry stays above the browser window
 
 **2. With the real console.** At a shell on the server, run `cat > /dev/null` first, so that nothing you send is executed:
 
@@ -105,7 +105,7 @@ uv run --group build pyinstaller --noconfirm packaging/kvmferry.spec
 | OS | Result |
 |---|---|
 | Windows | `dist\kvmferry\kvmferry.exe` |
-| macOS | `dist/kvmferry.app` (see below for an installer) |
+| macOS | `dist/KVM Ferry.app` (see below for an installer) |
 | Linux | `dist/kvmferry/kvmferry` |
 
 ### macOS installer
@@ -119,26 +119,26 @@ open dist/kvmferry-*.dmg
 
 The image is made for the processor of the Mac that builds it (Apple silicon or Intel).
 
-1. Drag **kvmferry** onto **Applications** in the window that opens, then eject the disk image.
-2. Start kvmferry from Applications. Allow **Accessibility** and **Screen Recording** for **kvmferry** in **System Settings > Privacy & Security**. What you allowed for the terminal does not count here.
-3. Quit kvmferry and start it again. It shows *Ready.* when both are allowed.
+1. Drag **KVM Ferry** onto **Applications** in the window that opens, then eject the disk image.
+2. Start KVM Ferry from Applications. Allow **Accessibility** and **Screen Recording** for **KVM Ferry** in **System Settings > Privacy & Security**. What you allowed for the terminal does not count here.
+3. Quit KVM Ferry and start it again. It shows *Ready.* when both are allowed.
 
 The application has no Apple developer signature, which has two effects:
 
 - **On another Mac**, macOS refuses to open it the first time. Go to **System Settings > Privacy & Security** and press **Open Anyway**.
-- **After installing a new build**, the old permissions no longer apply, although the switches still look on. Remove them, then start kvmferry and allow both again:
+- **After installing a new build**, the old permissions no longer apply, although the switches still look on. Remove them, then start KVM Ferry and allow both again:
 
   ```bash
   tccutil reset Accessibility io.github.hayamiz.kvmferry
   tccutil reset ScreenCapture io.github.hayamiz.kvmferry
   ```
 
-To uninstall, run these two commands and move kvmferry from Applications to the Trash.
+To uninstall, run these two commands and move KVM Ferry from Applications to the Trash.
 
 ## Known limits
 
-- **Windows**: a console application that runs as administrator accepts keys only if kvmferry does too.
-- **macOS**: kvmferry may not appear above an application in full screen mode. Use a normal window.
+- **Windows**: a console application that runs as administrator accepts keys only if KVM Ferry does too.
+- **macOS**: KVM Ferry may not appear above an application in full screen mode. Use a normal window.
 - **Minimized windows** cannot be read.
 - Special keys (Ctrl+Alt+Del, F keys, ...) are not sent. Use the console's own virtual keyboard.
 

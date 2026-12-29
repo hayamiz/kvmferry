@@ -13,7 +13,7 @@ Windowsの実機では、まだ一度も動かしていない。wine 9.0では�
 
 確認の手順は`README.md`の「Checking on a real machine」の1（疑似コンソール）。特に次の点は、wineでも確かめられていない。
 
-- 別アプリの窓（Chrome、Edge）を`PrintWindow`でキャプチャできるか。kvmferryで隠れた部分も読めるか
+- 別アプリの窓（Chrome、Edge）を`PrintWindow`でキャプチャできるか。KVM Ferryで隠れた部分も読めるか
 - GUIの表示と最前面表示
 - スキャンコードだけの`SendInput`で、ブラウザの`KeyboardEvent.code`が正しくなるか。ローカルがUS配列のとき、JP配列だけにあるキー（`IntlYen`、`IntlRo`）も届くか
 - Caps Lockがオンのとき、送信を断るか（ワーカースレッドの`GetKeyState`が最新の状態を返すか）

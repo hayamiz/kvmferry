@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from . import APP_NAME
 from .layout import LAYOUTS, UnsupportedTextError, normalize, to_strokes
 from .ocr import TextReader
 from .platform import Backend, PlatformError, Window
@@ -188,7 +189,7 @@ def _tight(layout: QBoxLayout) -> QBoxLayout:
 class MainWindow(QWidget):
     def __init__(self, backend: Backend):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
-        self.setWindowTitle("kvmferry")
+        self.setWindowTitle(APP_NAME)
         self._backend = backend
         self._reader = TextReader()
         self._worker: Worker | None = None

@@ -1,4 +1,4 @@
-"""A stand-in for a BMC's HTML5 virtual console, to try kvmferry without a server.
+"""A stand-in for a BMC's HTML5 virtual console, to try KVM Ferry without a server.
 
 Run it, open the printed address in a browser, and use that browser window as the target:
 

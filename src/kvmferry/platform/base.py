@@ -1,4 +1,4 @@
-"""What kvmferry needs from the operating system."""
+"""What KVM Ferry needs from the operating system."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass

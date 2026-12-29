@@ -1,6 +1,6 @@
 """macOS backend: Quartz events for keys, Accessibility for focus, screencapture.
 
-Needs two permissions for the app that runs kvmferry (the terminal, or kvmferry.app):
+Needs two permissions for the app that runs KVM Ferry (the terminal, or KVM Ferry.app):
 Accessibility to send keys and move the focus, Screen Recording to see other windows.
 """
 
@@ -27,6 +27,7 @@ from ApplicationServices import (
     kAXWindowsAttribute,
 )
 
+from .. import APP_NAME
 from .base import Backend, KeyboardState, PlatformError, Window, WindowId
 
 # Virtual key codes (kVK_* in Carbon's Events.h). They are positions, like scan codes.
@@ -45,7 +46,7 @@ KEYCODES: dict[str, int] = {
 }  # fmt: skip
 
 _WHERE = (
-    "in System Settings > Privacy & Security for the application that started kvmferry "
+    f"in System Settings > Privacy & Security for the application that started {APP_NAME} "
     "(such as Terminal), not for the target. Then restart that application."
 )
 _NO_ACCESSIBILITY = f"Keys cannot be sent: allow Accessibility {_WHERE}"

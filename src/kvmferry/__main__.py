@@ -6,12 +6,12 @@ import signal
 import socket
 import sys
 
-from . import __version__
+from . import APP_NAME, __version__
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="kvmferry", description=sys.modules[__package__].__doc__)
-    parser.add_argument("--version", action="version", version=f"kvmferry {__version__}")
+    parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     parser.parse_args()
 
     if sys.platform.startswith("linux"):
@@ -28,7 +28,7 @@ def main() -> int:
     try:
         window = MainWindow(create_backend())
     except PlatformError as exc:
-        QMessageBox.critical(None, "kvmferry", str(exc))
+        QMessageBox.critical(None, APP_NAME, str(exc))
         return 1
     window.show()
     interrupts = _close_on_ctrl_c(window)  # noqa: F841 - must live as long as the event loop.

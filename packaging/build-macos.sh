@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build kvmferry.app and a disk image to install it from. Run on a Mac:
+# Build KVM Ferry.app and a disk image to install it from. Run on a Mac:
 #
 #     ./packaging/build-macos.sh
 #
@@ -12,7 +12,8 @@ if [[ "$(uname -s)" != Darwin ]]; then
 fi
 cd "$(dirname "$0")/.."
 
-app=dist/kvmferry.app
+name="KVM Ferry"
+app="dist/${name}.app"
 version=$(uv run --group build python -c 'import kvmferry; print(kvmferry.__version__)')
 image="dist/kvmferry-${version}-macos-$(uname -m).dmg"
 
@@ -25,8 +26,8 @@ echo "==> Checking that it starts"
 echo "==> Creating ${image}"
 staging=$(mktemp -d)
 trap 'rm -rf "${staging}"' EXIT
-ditto "${app}" "${staging}/kvmferry.app"
+ditto "${app}" "${staging}/${name}.app"
 ln -s /Applications "${staging}/Applications"
-hdiutil create -quiet -volname "kvmferry ${version}" -srcfolder "${staging}" -format UDZO -ov "${image}"
+hdiutil create -quiet -volname "${name} ${version}" -srcfolder "${staging}" -format UDZO -ov "${image}"
 
 echo "Done: ${image}"
