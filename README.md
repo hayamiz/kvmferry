@@ -52,11 +52,12 @@ Enter the text and press **Send**. KVM Ferry focuses the target and types.
 
 | Setting | Meaning |
 |---|---|
-| Layout | Keyboard layout set **on the remote server** (US or JP). Try the other one if symbols come out wrong |
+| Layout | Keyboard layout set **on the remote server**: JP (default) or US. **Test layout** tells which one is right |
 | Key interval | Time per key. Raise it (50–100 ms) if characters get lost or repeated |
 | After Enter | Extra wait after each line |
 | Enter at the end | Press Enter after the last line |
 
+- **Test layout** types one line of symbols into the target and then shows how the line looks if the chosen layout is right, and how it looks if you need the other one. It sends no Enter, and the line starts with `#`, a comment for a shell. Delete it afterwards (Ctrl+U in a shell). Do not use it in a password field, where you cannot see the symbols.
 - Line breaks are sent as Enter: a pasted multi-line text runs line by line. The numbers on the left count these lines. **↳** marks a line that only wraps to fit the window: no Enter is sent there.
 - Select a part of the text to send only that part.
 - To stop, press **Stop** or click any other window: typing ends as soon as the target loses the focus. The rest stays selected, and **Send** continues from there. If the target is the foremost window, bring the console back to the front first.
@@ -94,7 +95,7 @@ abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789
 
 **2. With the real console.** At a shell on the server, run `cat > /dev/null` first, so that nothing you send is executed:
 
-- [ ] The two lines above arrive unchanged. If symbols differ, switch **Layout**; if characters are missing, raise **Key interval**. Note the values that work
+- [ ] The two lines above arrive unchanged. **Test layout** names the layout of the page. If symbols differ, switch **Layout**; if characters are missing, raise **Key interval**. Note the values that work
 - [ ] A long text (about 1000 characters) arrives without losses
 - [ ] **Read screen** on a full text screen gives usable text
 

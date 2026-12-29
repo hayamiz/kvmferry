@@ -16,6 +16,7 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 ## Typing
 
 - Keys are named by position (`KeyboardEvent.code`). The chosen layout is the one of the **remote** OS, because the console forwards positions and the remote OS turns them into characters.
+- The default layout is JP. **Test layout** types every symbol that is on different keys in the two layouts, without Enter. It then shows the line as it appears with the chosen layout and as it appears if the remote OS has the other one. The user compares the two, because OCR can mix up such symbols.
 - Some consoles translate the *character* that the local OS produced instead. For those, choose the layout of the local keyboard.
 - Text is checked first. If any character is not on the layout, nothing is sent and the characters are listed with line and column.
 - The target is focused, then typing waits 0.2 s. It does not start while a modifier key is held or Caps Lock is on.

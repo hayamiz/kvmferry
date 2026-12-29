@@ -180,6 +180,27 @@ def test_every_character_arrives(window, console):
     assert console.typed["byKey"] == text
 
 
+@pytest.mark.parametrize("console", ["US", "JP"], indirect=True)
+def test_layout_test_tells_which_layout_the_console_has(window, console):
+    from html import escape
+
+    from kvmferry.layout import LAYOUT_TEST
+
+    remote = window.layout_choice.currentText()
+    for chosen in ("US", "JP"):
+        console.typed["byCode"] = ""
+        window.layout_choice.setCurrentText(chosen)
+        click(window.test_button)
+        wait_for(lambda: window.test_button.isEnabled(), timeout=30)
+        time.sleep(0.3)  # Let the page report the last key.
+        seen = console.typed["byCode"].rpartition("#")[2]
+        assert (seen == LAYOUT_TEST[1:]) == (chosen == remote)
+        verdict = "is right" if chosen == remote else "if you need"
+        line = next(x for x in window.status.text().split("<br>") if f"#{escape(seen)}<" in x)
+        assert verdict in line and f"<b>{remote}</b>" in line
+    screenshot(f"layout-test-{remote}")
+
+
 def test_reads_what_the_console_shows_under_the_helper(window, console):
     window.move(60, 60)  # Cover the console text with our own window.
     send(window, "ip -br addr show dev eno1\n" * 8 + "systemctl status sshd.service")
@@ -329,3 +350,4 @@ def test_foremost_window_is_the_default_target(window, console):
         behind.wait()
     fresh = MainWindow(window._backend)
     assert fresh.targets.currentIndex() == 0
+    assert fresh.layout_choice.currentText() == "JP"

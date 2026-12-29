@@ -2,7 +2,15 @@ import string
 
 import pytest
 
-from kvmferry.layout import LAYOUTS, Stroke, UnsupportedTextError, normalize, to_strokes
+from kvmferry.layout import (
+    LAYOUT_TEST,
+    LAYOUTS,
+    Stroke,
+    UnsupportedTextError,
+    misread,
+    normalize,
+    to_strokes,
+)
 from kvmferry.platform.scancodes import SCANCODES
 
 
@@ -47,3 +55,16 @@ def test_unsupported_characters_are_reported_with_their_position():
 
 def test_normalize_uses_one_newline_per_line_ending():
     assert normalize("a\r\nb\rc\n") == "a\nb\nc\n"
+
+
+def test_layout_test_has_each_symbol_that_differs_between_the_layouts():
+    us, jp = LAYOUTS["US"], LAYOUTS["JP"]
+    assert sorted(LAYOUT_TEST.removeprefix("# ")) == sorted(c for c in us if us[c] != jp[c])
+    assert us["#"] == jp["#"]
+
+
+def test_misread_shows_the_symbols_of_the_remote_layout():
+    assert misread("a@b:c", "JP", "US") == "a[b'c"
+    assert misread("a@b:c", "US", "JP") == 'a"b+c'
+    assert misread("a_b", "JP", "US") == "ab"  # US keyboards lack the key.
+    assert misread(LAYOUT_TEST, "JP", "JP") == LAYOUT_TEST

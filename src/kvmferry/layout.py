@@ -93,6 +93,12 @@ LAYOUTS: dict[str, dict[str, Stroke]] = {
 }
 
 
+# Every symbol that is on another key in the other layout. The "#" is the same in both and
+# makes the line a comment for a shell. "`" and "~" come last, because the US key for them
+# can switch the input method of a Japanese system.
+LAYOUT_TEST = "# \"&'()*+:=@[\\]^_{|}`~"
+
+
 def normalize(text: str) -> str:
     """Use a single newline character for every line ending."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
@@ -116,3 +122,10 @@ def to_strokes(text: str, layout: str) -> list[Stroke]:
     if problems:
         raise UnsupportedTextError(problems)
     return [table[char] for char in text]
+
+
+def misread(text: str, typed: str, remote: str) -> str:
+    """Return what appears if text typed for one layout meets a remote OS with another one."""
+    characters = {stroke: char for char, stroke in LAYOUTS[remote].items()}
+    # Keys that the remote layout does not have give nothing.
+    return "".join(characters.get(stroke, "") for stroke in to_strokes(text, typed))

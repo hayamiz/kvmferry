@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable
+from html import escape
 
 import numpy as np
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QThread, QTimer, Signal
@@ -34,11 +35,19 @@ from PySide6.QtWidgets import (
 )
 
 from . import APP_NAME
-from .layout import LAYOUTS, UnsupportedTextError, normalize, to_strokes
+from .layout import (
+    LAYOUT_TEST,
+    LAYOUTS,
+    UnsupportedTextError,
+    misread,
+    normalize,
+    to_strokes,
+)
 from .ocr import TextReader
 from .platform import Backend, PlatformError, Window
 from .typist import Pace, TypingStopped, type_text
 
+DEFAULT_LAYOUT = "JP"
 COUNTDOWN_SECONDS = 3
 # Entries of the target list that stand for a window found when a button is pressed.
 FOREMOST = "foremost"
@@ -330,12 +339,18 @@ class MainWindow(QWidget):
         )
         self.layout_choice = QComboBox()
         self.layout_choice.addItems(LAYOUTS)
+        self.layout_choice.setCurrentText(DEFAULT_LAYOUT)
         self.layout_choice.setToolTip(
-            "Keyboard layout set on the remote server. Try the other one if symbols come out wrong."
+            "Keyboard layout set on the remote server. Press Test layout to check it."
         )
         self.key_delay = self._delay_box(Pace.key, "Raise this if characters get lost or repeated.")
         self.line_delay = self._delay_box(Pace.line, "Extra wait after each Enter.")
         self.final_enter = QCheckBox("Enter at the end")
+        self.test_button = QPushButton("Test layout")
+        self.test_button.setToolTip(
+            "Type a line of symbols into the target, without Enter, and tell what to look for."
+        )
+        self.test_button.clicked.connect(lambda: self._with_target(self._test_layout))
         self.send_button = QPushButton("Send")
         self.send_button.clicked.connect(lambda: self._with_target(self._send))
 
@@ -351,6 +366,7 @@ class MainWindow(QWidget):
         actions = _tight(QHBoxLayout())
         actions.addWidget(self.final_enter)
         actions.addStretch(1)
+        actions.addWidget(self.test_button)
         actions.addWidget(self.send_button)
 
         tab = QWidget()
@@ -509,38 +525,66 @@ class MainWindow(QWidget):
         if not text:
             self.status.setText("There is no text to send.")
             return
-        layout = self.layout_choice.currentText()
-        pace = Pace(key=self.key_delay.value() / 1000, line=self.line_delay.value() / 1000)
         try:
-            to_strokes(text, layout)  # Report bad characters before moving the focus.
+            # Report bad characters before moving the focus.
+            to_strokes(text, self.layout_choice.currentText())
         except UnsupportedTextError as exc:
             self.status.setText(f"Not sent: {exc}")
             return
+
+        def succeeded() -> None:
+            self.status.setText(f"Sent all {len(text)} characters.")
+
+        def stopped(sent: int) -> None:
+            if 0 < sent < length:
+                # Leave the rest selected, so that Send continues from there.
+                rest = self.input.textCursor()
+                rest.setPosition(start + sent)
+                rest.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+                self.input.setTextCursor(rest)
+
+        self._type(window, text, succeeded, stopped)
+
+    def _test_layout(self, window: Window) -> None:
+        layout = self.layout_choice.currentText()
+
+        def explain() -> None:
+            lines = ["Now look at the target. It shows"]
+            lines.append(f"<code>{escape(LAYOUT_TEST)}</code> if <b>{layout}</b> is right,")
+            for other in LAYOUTS:
+                if other != layout:
+                    seen = escape(misread(LAYOUT_TEST, layout, other))
+                    lines.append(f"<code>{seen}</code> if you need <b>{other}</b>.")
+            self.status.setText("<br>".join(lines))
+
+        self._type(window, LAYOUT_TEST, explain)
+
+    def _type(
+        self,
+        window: Window,
+        text: str,
+        succeeded: Callable[[], None],
+        stopped: Callable[[int], None] = lambda _: None,
+    ) -> None:
+        layout = self.layout_choice.currentText()
+        pace = Pace(key=self.key_delay.value() / 1000, line=self.line_delay.value() / 1000)
 
         def work(worker: Worker) -> None:
             type_text(
                 self._backend, window, text, layout, pace, self._cancel, worker.progressed.emit
             )
 
-        def stopped(exc: Exception) -> None:
+        def failed(exc: Exception) -> None:
             if not isinstance(exc, TypingStopped):
                 self.status.setText(f"Failed: {exc}")
                 return
             self.status.setText(f"{exc} Sent {exc.sent} of {len(text)} characters.")
-            if 0 < exc.sent < length:
-                # Leave the rest selected, so that Send continues from there.
-                rest = self.input.textCursor()
-                rest.setPosition(start + exc.sent)
-                rest.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
-                self.input.setTextCursor(rest)
+            stopped(exc.sent)
 
         def progressed(sent: int) -> None:
             self.status.setText(f"Sent {sent} / {len(text)}")
 
-        def succeeded(_) -> None:
-            self.status.setText(f"Sent all {len(text)} characters.")
-
-        self._start(work, succeeded, stopped, progressed)
+        self._start(work, lambda _: succeeded(), failed, progressed)
         self.stop_button.setEnabled(True)
 
     # Reading the screen
@@ -613,6 +657,7 @@ class MainWindow(QWidget):
         for widget in (
             self.targets,
             self.refresh_button,
+            self.test_button,
             self.send_button,
             self.read_button,
             self.screen,
