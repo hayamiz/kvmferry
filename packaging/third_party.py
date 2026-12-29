@@ -10,7 +10,14 @@ _LICENSE_FILE = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|MODEL_LICENSES|ThirdPart
 # Qt for Python has no license file in its packages. It is used under the LGPL,
 # which refers to the GPL.
 _LGPL = [HERE / "licenses" / "LGPL-3.0.txt", HERE / "licenses" / "GPL-3.0.txt"]
-_MISSING = {"pyside6-essentials": _LGPL, "shiboken6": _LGPL}
+# These two leave out the license that the other parts of pyobjc contain.
+_PYOBJC = [HERE / "licenses" / "pyobjc.txt"]
+_MISSING = {
+    "pyside6-essentials": _LGPL,
+    "shiboken6": _LGPL,
+    "pyobjc-core": _PYOBJC,
+    "pyobjc-framework-applicationservices": _PYOBJC,
+}
 
 
 def license_files() -> list[tuple[str, str]]:
