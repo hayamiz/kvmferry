@@ -23,6 +23,16 @@ if not CHROME:
     MISSING.append("Chrome")
 
 
+OTHER_WINDOW = """
+from PySide6.QtWidgets import QApplication, QLabel
+app = QApplication([])
+label = QLabel("Another window")
+label.resize(400, 300)
+label.show()
+app.exec()
+"""
+
+
 def _has_xcb_cursor() -> bool:
     try:
         ctypes.CDLL("libxcb-cursor.so.0")
@@ -281,8 +291,41 @@ def test_typing_stops_when_the_focus_moves_and_resumes_from_there(window, consol
 
 def test_target_can_be_picked_by_clicking_it(window, console):
     target = window.targets.currentData()
-    window.targets.setCurrentIndex(0)
+    window.targets.setCurrentIndex(1)
     window.input.setPlainText("uptime")
     click(window.send_button)
     window._backend.activate(target)
     wait_for(lambda: console.typed["byCode"] == "uptime")
+
+
+def test_foremost_window_is_the_default_target(window, console):
+    from kvmferry.app import MainWindow
+
+    target = window.targets.currentData()
+    behind = subprocess.Popen([sys.executable, "-c", OTHER_WINDOW])
+    try:
+        backend = window._backend
+        other = wait_for(
+            lambda: next((w for w in backend.list_windows() if w.pid == behind.pid), None)
+        )
+        backend.activate(other)
+        wait_for(lambda: backend.foremost_window() == other)
+        backend.activate(target)
+        wait_for(lambda: backend.foremost_window() == target)
+        # Our own window is in front of both, also with the focus.
+        window.activateWindow()
+        wait_for(window.isActiveWindow)
+        assert backend.foremost_window() == target
+
+        window.targets.setCurrentIndex(0)
+        assert window.targets.currentText() == "Foremost window (except KVM Ferry)"
+        window.refresh_targets()
+        assert window.targets.currentIndex() == 0
+        window.input.setPlainText("hostname")
+        click(window.send_button)
+        wait_for(lambda: console.typed["byCode"] == "hostname")
+    finally:
+        behind.kill()
+        behind.wait()
+    fresh = MainWindow(window._backend)
+    assert fresh.targets.currentIndex() == 0

@@ -43,6 +43,13 @@ class Backend(ABC):
         """Return the visible top-level windows of other applications."""
 
     @abstractmethod
+    def foremost_window(self) -> Window | None:
+        """Return the listed window in front of the others.
+
+        Minimized windows and always-on-top ones, such as overlays, do not count.
+        """
+
+    @abstractmethod
     def active_window(self) -> WindowId | None:
         """Return the window that receives key presses now."""
 

@@ -40,6 +40,9 @@ from .platform import Backend, PlatformError, Window
 from .typist import Pace, TypingStopped, type_text
 
 COUNTDOWN_SECONDS = 3
+# Entries of the target list that stand for a window found when a button is pressed.
+FOREMOST = "foremost"
+CLICKED = "clicked"
 # Low enough to see the console behind the window, high enough to read our own text.
 TRANSLUCENT_OPACITY = 0.6
 TEXT_BOX_LINES = 8
@@ -276,6 +279,7 @@ class MainWindow(QWidget):
 
         self.targets = QComboBox()
         self.targets.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.targets.currentTextChanged.connect(self.targets.setToolTip)  # Often cut off.
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.clicked.connect(self.refresh_targets)
         self.translucent_button = QPushButton("Translucent")
@@ -426,7 +430,10 @@ class MainWindow(QWidget):
     def refresh_targets(self) -> None:
         selected = self.targets.currentData()
         self.targets.clear()
-        self.targets.addItem(f"Window I click within {COUNTDOWN_SECONDS} seconds", None)
+        self.targets.addItem(f"Foremost window (except {APP_NAME})", FOREMOST)
+        self.targets.addItem(f"Window I click within {COUNTDOWN_SECONDS} seconds", CLICKED)
+        if selected == CLICKED:
+            self.targets.setCurrentIndex(1)
         try:
             windows = self._backend.list_windows()
         except PlatformError as exc:
@@ -435,16 +442,28 @@ class MainWindow(QWidget):
         for window in windows:
             name = " — ".join(part for part in (window.title, window.app) if part)
             self.targets.addItem(name or f"Window {window.id}", window)
-            if selected and window.id == selected.id:
+            if isinstance(selected, Window) and window.id == selected.id:
                 self.targets.setCurrentIndex(self.targets.count() - 1)
 
     def _with_target(self, action: Callable[[Window], None]) -> None:
-        """Call the action with the chosen window, after a countdown if it is not chosen yet."""
-        window = self.targets.currentData()
+        """Call the action with the target, after a countdown if it is still to be clicked."""
+        target = self.targets.currentData()
         self._cancel.clear()
-        if window:
-            action(window)
+        if target == CLICKED:
+            self._start_countdown(action)
             return
+        if target == FOREMOST:
+            try:
+                target = self._backend.foremost_window()
+            except PlatformError as exc:
+                self.status.setText(str(exc))
+                return
+            if target is None:
+                self.status.setText("There is no other window in view.")
+                return
+        action(target)
+
+    def _start_countdown(self, action: Callable[[Window], None]) -> None:
         self._after_countdown = action
         self._seconds_left = COUNTDOWN_SECONDS
         self._set_busy(True)

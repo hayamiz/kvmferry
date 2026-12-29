@@ -50,7 +50,7 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 - The text box under **Type** wraps long lines. Its left margin has a number where a line starts and `↳` where a wrapped line goes on, because only real line breaks are sent as Enter.
 - **Fold** hides everything but its own button, which stays where it was, and **Unfold** restores the window's size. A window unfolded at an edge of the screen moves into view, and back to that place when it is folded again.
 - **Translucent** switches the window's opacity between 100 % and 60 %.
-- The target is a window from the list, or the window that has the focus 3 seconds after the button is pressed.
+- The target is by default the foremost window at the moment the button is pressed, leaving out KVM Ferry, minimized windows and always-on-top windows (overlays, panels). It can also be a fixed window from the list, or the window that has the focus 3 seconds after the button is pressed.
 - Typing, capturing and OCR run in a background thread. Only one of them runs at a time.
 - Settings are not saved between runs.
 

@@ -1,6 +1,7 @@
 """The macOS backend with its system libraries replaced, to run on any OS."""
 
 import importlib
+import os
 import sys
 from unittest.mock import MagicMock
 
@@ -36,3 +37,20 @@ def test_capture_fails_without_the_screen_recording_permission(macos):
     macos.Quartz.CGPreflightScreenCaptureAccess.return_value = False
     with pytest.raises(PlatformError, match="allow Screen Recording"):
         macos.MacBackend().capture(Window(id=1, title="", app="", pid=1))
+
+
+def test_foremost_window_skips_other_layers_and_our_own(macos):
+    def info(number, layer, pid):
+        return {"id": number, "layer": layer, "pid": pid, "bounds": {"Height": 500}}
+
+    quartz = macos.Quartz
+    quartz.kCGWindowNumber, quartz.kCGWindowLayer = "id", "layer"
+    quartz.kCGWindowOwnerPID, quartz.kCGWindowBounds = "pid", "bounds"
+    quartz.CGWindowListCopyWindowInfo.return_value = [
+        info(1, 25, 100),  # The menu bar.
+        info(2, 3, os.getpid()),
+        info(3, 0, os.getpid()),
+        info(4, 0, 200),
+        info(5, 0, 300),
+    ]
+    assert macos.MacBackend().foremost_window().id == 4

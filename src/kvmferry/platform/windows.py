@@ -11,6 +11,7 @@ from .scancodes import SCANCODES
 
 _SW_RESTORE = 9
 _GWL_EXSTYLE = -20
+_WS_EX_TOPMOST = 0x8
 _WS_EX_TOOLWINDOW = 0x80
 _DWMWA_CLOAKED = 14
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -96,6 +97,13 @@ class WindowsBackend(Backend):
 
         self._user32.EnumWindows(visit, 0)
         return windows
+
+    def foremost_window(self) -> Window | None:
+        for window in self.list_windows():  # EnumWindows goes from front to back.
+            topmost = self._user32.GetWindowLongW(window.id, _GWL_EXSTYLE) & _WS_EX_TOPMOST
+            if not topmost and not self._user32.IsIconic(window.id):
+                return window
+        return None
 
     def active_window(self) -> WindowId | None:
         return self._user32.GetForegroundWindow()

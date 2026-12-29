@@ -25,6 +25,7 @@ KEYCODES = {code: scancode + 8 for code, scancode in SCANCODES.items()} | {
 # redirected off-screen.
 REPAINT_DELAY = 0.3
 
+_ALL_DESKTOPS = 0xFFFFFFFF
 _MODIFIERS = X.ShiftMask | X.ControlMask | X.Mod1Mask | X.Mod4Mask
 
 
@@ -65,6 +66,17 @@ class X11Backend(Backend):
                 app = wm_class[1] if wm_class else ""
                 windows.append(Window(id=window_id, title=title, app=app, pid=pid))
         return windows
+
+    def foremost_window(self) -> Window | None:
+        windows = {window.id: window for window in self.list_windows()}
+        back_to_front = self._property(self._root, "_NET_CLIENT_LIST_STACKING", Xatom.WINDOW)
+        for window_id in reversed(back_to_front or ()):
+            try:
+                if window_id in windows and self._is_normal(window_id):
+                    return windows[window_id]
+            except error.XError:
+                continue  # Closed while we were looking.
+        return None
 
     def active_window(self) -> WindowId | None:
         value = self._property(self._root, "_NET_ACTIVE_WINDOW", Xatom.WINDOW)
@@ -125,6 +137,28 @@ class X11Backend(Backend):
     def _fake_key(self, event_type: int, code: str) -> None:
         xtest.fake_input(self._display, event_type, KEYCODES[code])
         self._display.flush()
+
+    def _is_normal(self, window_id: WindowId) -> bool:
+        """Tell whether the window is in view and no panel, desktop or always-on-top window."""
+        window = self._display.create_resource_object("window", window_id)
+        special = {
+            self._display.intern_atom(name)
+            for name in (
+                "_NET_WM_STATE_HIDDEN",
+                "_NET_WM_STATE_ABOVE",
+                "_NET_WM_WINDOW_TYPE_DOCK",
+                "_NET_WM_WINDOW_TYPE_DESKTOP",
+            )
+        }
+        for name in ("_NET_WM_STATE", "_NET_WM_WINDOW_TYPE"):
+            if special.intersection(self._property(window, name, Xatom.ATOM) or ()):
+                return False
+        # Some window managers keep the windows of other workspaces mapped.
+        here = self._property(self._root, "_NET_CURRENT_DESKTOP", Xatom.CARDINAL)
+        desktop = self._property(window, "_NET_WM_DESKTOP", Xatom.CARDINAL)
+        if here and desktop and desktop[0] not in (here[0], _ALL_DESKTOPS):
+            return False
+        return window.get_attributes().map_state == X.IsViewable
 
     def _property(self, window, name: str, kind: int):
         value = window.get_full_property(self._display.intern_atom(name), kind)

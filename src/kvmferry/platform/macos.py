@@ -77,6 +77,9 @@ class MacBackend(Backend):
     def list_windows(self) -> list[Window]:
         return [window for window in self._windows_front_to_back() if window.pid != os.getpid()]
 
+    def foremost_window(self) -> Window | None:
+        return next(iter(self.list_windows()), None)
+
     def active_window(self) -> WindowId | None:
         front = NSWorkspace.sharedWorkspace().frontmostApplication()
         if front is None:

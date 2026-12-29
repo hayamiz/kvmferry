@@ -38,7 +38,9 @@ Wayland does not let one application send keys to another. Either log in to an X
 ## Usage
 
 1. Open the virtual console in a browser and click its screen once, so that it takes the keyboard.
-2. In KVM Ferry, choose that window under **Target** (**Refresh** updates the list). Or keep *Window I click within 3 seconds* and click the console after pressing a button.
+2. In KVM Ferry, leave **Target** at *Foremost window (except KVM Ferry)*: it is the window in front when you press **Send** or **Read screen**. Minimized windows and other always-on-top windows do not count.
+
+To keep using one window, wherever it is, choose it from the list instead (**Refresh** updates the list). With *Window I click within 3 seconds* you click the console after pressing a button.
 
 **Fold** shrinks the window to a single button, so that it does not cover the console. **Unfold** brings it back.
 
@@ -57,7 +59,7 @@ Enter the text and press **Send**. KVM Ferry focuses the target and types.
 
 - Line breaks are sent as Enter: a pasted multi-line text runs line by line. The numbers on the left count these lines. **↳** marks a line that only wraps to fit the window: no Enter is sent there.
 - Select a part of the text to send only that part.
-- To stop, press **Stop** or click any other window: typing ends as soon as the target loses the focus. The rest stays selected, and **Send** continues from there.
+- To stop, press **Stop** or click any other window: typing ends as soon as the target loses the focus. The rest stays selected, and **Send** continues from there. If the target is the foremost window, bring the console back to the front first.
 - Only ASCII characters can be typed. Text with other characters is refused before anything is sent.
 - Turn off your input method (IME) and Caps Lock first.
 
