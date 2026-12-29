@@ -20,6 +20,7 @@ macOSでは、まだ一度も動かしていない。使うAPIの名前がpyobjc
 - `packaging/build-macos.sh`でビルドした`.dmg`からインストールしたアプリが起動し、OCRまで動くか（手順は`README.md`の「macOS installer」）
 - 他のアプリが全画面表示のとき、KVM Ferryが見えるか
 - Typeの欄の左の行番号と、折り返しの印（↳）が、ダークモードでも読めるか
+- **Fold**で窓がボタン1個の大きさまで縮み、**Unfold**で元の大きさと位置に戻るか
 
 ### 経過
 

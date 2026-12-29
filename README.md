@@ -40,6 +40,8 @@ Wayland does not let one application send keys to another. Either log in to an X
 1. Open the virtual console in a browser and click its screen once, so that it takes the keyboard.
 2. In KVM Ferry, choose that window under **Target** (**Refresh** updates the list). Or keep *Window I click within 3 seconds* and click the console after pressing a button.
 
+**Fold** shrinks the window to a single button, so that it does not cover the console. **Unfold** brings it back.
+
 **Translucent** lets you see the console through KVM Ferry. On Linux it works only on a desktop with a compositor.
 
 ### Type

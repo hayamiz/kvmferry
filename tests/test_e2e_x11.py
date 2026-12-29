@@ -204,6 +204,33 @@ def test_window_can_be_made_translucent(window):
     assert window.windowOpacity() == 1.0
 
 
+def test_window_folds_to_a_button_and_back(window):
+    size = window.size()
+    start = window.pos()
+    click(window.fold_button)
+    wait_for(lambda: window.height() < 50 and window.width() < 200)
+    assert window.fold_button.isVisible()
+    assert not window.tabs.isVisible()
+    assert window.pos() == start
+    click(window.fold_button)
+    wait_for(lambda: window.size() == size)
+    assert window.tabs.isVisible()
+    assert window.pos() == start
+
+    # Folded into a corner: it opens inside the screen and goes back to the corner.
+    click(window.fold_button)
+    window.move(1150, 840)
+    corner = wait_for(lambda: window.pos() != start and window.pos())
+    click(window.fold_button)
+    area = window.windowHandle().screen().availableGeometry()
+    wait_for(lambda: window.size() == size and area.contains(window.frameGeometry()))
+    click(window.fold_button)
+    wait_for(lambda: window.pos() == corner)
+    click(window.fold_button)
+    window.move(start)
+    wait_for(lambda: window.pos() == start)
+
+
 def test_wrapped_lines_are_told_from_separate_ones(window):
     from PySide6.QtGui import QTextCursor
 

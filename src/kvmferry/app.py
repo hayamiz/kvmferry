@@ -265,6 +265,15 @@ class MainWindow(QWidget):
         self._seconds_left = 0
         self._after_countdown: Callable[[Window], None] | None = None
 
+        # At the left end, so that it stays under the pointer when the window shrinks.
+        self.fold_button = QPushButton("Unfold")
+        self.fold_button.setMinimumWidth(self.fold_button.sizeHint().width())
+        self.fold_button.setText("Fold")
+        self.fold_button.setToolTip("Shrink this window to a button, or bring it back.")
+        self.fold_button.clicked.connect(self._toggle_fold)
+        self._open_size: QSize | None = None  # Set while folded.
+        self._moved_to_fit: tuple[QPoint, QPoint] | None = None
+
         self.targets = QComboBox()
         self.targets.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.refresh_button = QPushButton("Refresh")
@@ -275,7 +284,8 @@ class MainWindow(QWidget):
         self.translucent_button.toggled.connect(
             lambda on: self.setWindowOpacity(TRANSLUCENT_OPACITY if on else 1.0)
         )
-        target_row = _tight(QHBoxLayout())
+        target_area = QWidget()
+        target_row = _tight(QHBoxLayout(target_area))
         target_row.addWidget(QLabel("Target:"))
         target_row.addWidget(self.targets, 1)
         target_row.addWidget(self.refresh_button)
@@ -286,7 +296,8 @@ class MainWindow(QWidget):
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        status_row = _tight(QHBoxLayout())
+        status_area = QWidget()
+        status_row = _tight(QHBoxLayout(status_area))
         status_row.addWidget(self.status, 1)
         status_row.addWidget(self.stop_button)
 
@@ -297,9 +308,13 @@ class MainWindow(QWidget):
 
         layout = _tight(QVBoxLayout(self))
         layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
-        layout.addLayout(target_row)
+        top_row = _tight(QHBoxLayout())
+        top_row.addWidget(self.fold_button)
+        top_row.addWidget(target_area, 1)
+        layout.addLayout(top_row)
         layout.addWidget(self.tabs, 1)
-        layout.addLayout(status_row)
+        layout.addWidget(status_area)
+        self._foldable = (target_area, self.tabs, status_area)
 
         self._set_busy(False)
         self.refresh_targets()
@@ -377,6 +392,34 @@ class MainWindow(QWidget):
         box.setValue(round(seconds * 1000))
         box.setToolTip(tip)
         return box
+
+    # Folding
+
+    def _toggle_fold(self) -> None:
+        size, self._open_size = self._open_size, None if self._open_size else self.size()
+        folded = self._open_size is not None
+        for widget in self._foldable:
+            widget.setVisible(not folded)
+        self.fold_button.setText("Unfold" if folded else "Fold")
+        self.layout().activate()  # Update the minimum size, which limits resize().
+        self.resize(self.sizeHint() if folded else size)
+        if not folded:
+            self._move_onto_screen()
+        elif self._moved_to_fit and self.pos() == self._moved_to_fit[1]:
+            self.move(self._moved_to_fit[0])
+
+    def _move_onto_screen(self) -> None:
+        """Bring the window into view after it was unfolded near an edge of the screen."""
+        area = self.windowHandle().screen().availableGeometry()
+        frame = self.frameGeometry()
+        before = self.pos()
+        after = QPoint(
+            max(area.left(), min(before.x(), area.right() + 1 - frame.width())),
+            max(area.top(), min(before.y(), area.bottom() + 1 - frame.height())),
+        )
+        self._moved_to_fit = (before, after) if after != before else None
+        if self._moved_to_fit:
+            self.move(after)
 
     # Target window
 
