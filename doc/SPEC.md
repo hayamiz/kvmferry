@@ -48,7 +48,7 @@ Virtual consoles (iDRAC and similar) accept only key presses and show only pixel
 ## Updates
 
 - Packages are published as GitHub releases, one per system, with a `SHA256SUMS` file. The checksums detect damage; they are not a signature.
-- The application contacts GitHub only when the user presses **Check for updates**. Only a version with a higher number is offered, so that an update never goes back.
+- The application asks GitHub for the latest release at every start, in the background, and when the user presses **Check for updates**. At the start, a newer version is announced by a link in the free space next to the tabs, and a failure is not shown. Nothing is downloaded before the user presses the button. Only a version with a higher number is offered, so that an update never goes back.
 - The package is downloaded to a hidden folder next to the application. Its checksum must match and the new version must start before anything is replaced.
 - The new copy then replaces the files, because Windows does not let a program replace its own. It exchanges only the parts that the package contains. If that fails, it puts the old ones back. In both cases it starts the application, which tells the result and deletes the hidden folder.
 

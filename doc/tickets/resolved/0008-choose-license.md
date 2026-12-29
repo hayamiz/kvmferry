@@ -2,7 +2,7 @@
 title: ライセンスを決める
 type: chore
 priority: medium
-status: open
+status: resolved
 created: 2026-12-29
 updated: 2026-12-29
 ---
@@ -16,3 +16,7 @@ updated: 2026-12-29
 決めたら、`LICENSE`を置き、`pyproject.toml`の`license`と`README.md`に書く。
 
 2026-12-29追記：配布物に入るライブラリのライセンス文は、ビルドのときに集めて`licenses/`に入れるようにした（`packaging/third_party.py`）。残るのは、KVM Ferry自身のライセンスを決めて`LICENSE`を置くことである。`LICENSE`がない間は、`packaging/release.sh`とGitHub Actionsがリリースを止める。
+
+## Resolution
+
+2026-12-29に、MITに決まった。`LICENSE`を置き、`pyproject.toml`と`README.md`に書いた。配布物の`licenses/`にも入る。

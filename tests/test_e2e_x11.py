@@ -282,8 +282,43 @@ def test_wrapped_lines_are_told_from_separate_ones(window):
     assert labels() == ["1"]
 
 
+def test_an_update_is_announced_without_disturbing(window, monkeypatch):
+    from kvmferry import update
+
+    window.tabs.setCurrentIndex(0)
+    window.status.setText("something else")
+    size = window.size()
+    asked = []
+
+    def offline():
+        asked.append(True)
+        raise update.UpdateError("Cannot reach GitHub.")
+
+    monkeypatch.setattr(update, "find_update", offline)
+    window.look_for_update()
+    wait_for(lambda: asked)
+    assert not window.update_notice.isVisible()
+
+    release = update.Release("9.8.7", "- Something new", "p", "u", "c")
+    monkeypatch.setattr(update, "find_update", lambda: release)
+    window.look_for_update()
+    assert window.send_button.isEnabled()
+    wait_for(window.update_notice.isVisible)
+    assert "9.8.7" in window.update_notice.text()
+    assert window.tabs.currentIndex() == 0
+    assert window.status.text() == "something else"
+    assert window.size() == size
+
+    window.update_notice.linkActivated.emit("#")
+    assert window.release_notes.isVisible()
+    assert window.release_notes.toPlainText() == "- Something new"
+    assert window.update_button.text() == "Update to 9.8.7 and restart"
+    window.tabs.setCurrentIndex(0)
+
+
 def test_ctrl_c_in_the_terminal_quits(display, window):
-    app = subprocess.Popen([sys.executable, "-m", "kvmferry"])
+    offline = os.environ | {"HTTPS_PROXY": "http://127.0.0.1:9"}  # Do not ask GitHub.
+    app = subprocess.Popen([sys.executable, "-m", "kvmferry"], env=offline)
     try:
         wait_for(lambda: any(w.pid == app.pid for w in window._backend.list_windows()))
         app.send_signal(signal.SIGINT)

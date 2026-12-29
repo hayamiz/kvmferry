@@ -264,6 +264,8 @@ def _tight(layout: QBoxLayout) -> QBoxLayout:
 
 
 class MainWindow(QWidget):
+    _update_found = Signal(object)
+
     def __init__(self, backend: Backend):
         super().__init__(None, Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowTitle(APP_NAME)
@@ -319,7 +321,14 @@ class MainWindow(QWidget):
         self.tabs.setDocumentMode(True)  # No frame around the page.
         self.tabs.addTab(self._build_type_tab(), "Type")
         self.tabs.addTab(self._build_read_tab(), "Read")
-        self.tabs.addTab(self._build_about_tab(), "About")
+        about_tab = self._build_about_tab()
+        self.tabs.addTab(about_tab, "About")
+        # In the free space next to the tabs, where it neither moves nor covers anything.
+        self.update_notice = QLabel()
+        self.update_notice.linkActivated.connect(lambda _: self.tabs.setCurrentWidget(about_tab))
+        self.update_notice.hide()
+        self.tabs.setCornerWidget(self.update_notice)
+        self._update_found.connect(self._offer)
 
         layout = _tight(QVBoxLayout(self))
         layout.setContentsMargins(SPACING, SPACING, SPACING, SPACING)
@@ -639,6 +648,23 @@ class MainWindow(QWidget):
 
     # Updating
 
+    def look_for_update(self) -> None:
+        """Look for a newer version without disturbing the user.
+
+        Nothing is disabled meanwhile, and a failure is not shown: working without a
+        connection is normal. A daemon thread does not delay quitting either.
+        """
+
+        def look() -> None:
+            try:
+                release = update.find_update()
+            except update.UpdateError:
+                return
+            if release:
+                self._update_found.emit(release)
+
+        threading.Thread(target=look, daemon=True).start()
+
     def _check_or_update(self) -> None:
         if self._release:
             self._update(self._release)
@@ -650,11 +676,16 @@ class MainWindow(QWidget):
         if release is None:
             self.status.setText("There is no newer version.")
             return
+        self._offer(release)
+        self.status.setText(f"Version {release.version} is available.")
+
+    def _offer(self, release: update.Release) -> None:
         self._release = release
         self.release_notes.setPlainText(release.notes)
         self.update_button.setText(f"Update to {release.version} and restart")
         self.update_button.setToolTip("The text under Type is not kept.")
-        self.status.setText(f"Version {release.version} is available.")
+        self.update_notice.setText(f'<a href="#">Version {release.version} is available</a>')
+        self.update_notice.show()
 
     def _update(self, release: update.Release) -> None:
         def progressed(percent: int) -> None:

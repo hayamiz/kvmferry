@@ -101,7 +101,9 @@ abcdefghijklmnopqrstuvwxyz ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789
 
 ## Updating
 
-**Check for updates** under **About** asks GitHub for a newer release. If there is one, the button changes to **Update to … and restart**. The new version is downloaded, checked, and put in place of the old one. If anything goes wrong, the old version stays. KVM Ferry connects to the network only when you press this button.
+At every start, KVM Ferry asks GitHub in the background whether there is a newer release. If there is one, a link appears to the right of the tabs. It opens **About**, which shows what is new. **Update to … and restart** downloads and checks the new version and puts it in place of the old one. If anything goes wrong, the old version stays.
+
+Without a connection nothing happens, and everything else works. **Check for updates** under **About** asks again. KVM Ferry makes no other network connections.
 
 This works for a packaged application in a folder that you can write to. If you run KVM Ferry with `uv run`, use `git pull`.
 
@@ -156,3 +158,7 @@ To uninstall, run these two commands and move KVM Ferry from Applications to the
 ## Development
 
 See [DEVELOPMENT.md](DEVELOPMENT.md), and [doc/SPEC.md](doc/SPEC.md) for the design.
+
+## License
+
+[MIT](LICENSE). Packages also contain libraries under other licenses; their texts are in the folder `licenses` of the package.

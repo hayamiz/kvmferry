@@ -42,6 +42,7 @@ def main() -> int:
     window.show()
     if options.after_update:
         window.show_update_outcome(options.after_update)
+    window.look_for_update()
     interrupts = _close_on_ctrl_c(window)  # noqa: F841 - must live as long as the event loop.
     return app.exec()
 

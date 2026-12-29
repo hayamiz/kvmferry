@@ -19,7 +19,7 @@ echo "==> Checking the repository"
 git fetch --quiet --tags origin
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/master)" ]] ||
     fail "HEAD differs from origin/master. Push or pull first."
-[[ -f LICENSE ]] || fail "Choose a license and add LICENSE first (doc/tickets/0008)."
+[[ -f LICENSE ]] || fail "LICENSE is missing."
 
 version=$(uv run python -c 'import kvmferry; print(kvmferry.__version__)')
 tag="v${version}"

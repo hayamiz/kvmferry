@@ -3,6 +3,8 @@ name = "kvmferry"
 dynamic = ["version"]
 description = "Always-on-top helper that types text into a virtual console window and reads its screen back with OCR"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11,<3.15"
 dependencies = [
     "numpy>=1.26",

@@ -1,5 +1,6 @@
 # Build with: uv run --group build pyinstaller --noconfirm packaging/kvmferry.spec
 # PyInstaller cannot cross-build: run it on the OS that the result is for.
+import os
 import sys
 
 sys.path.insert(0, SPECPATH)
@@ -12,7 +13,9 @@ from third_party import license_files
 analysis = Analysis(
     ["launch.py"],
     # The OCR models and their configuration.
-    datas=collect_data_files("rapidocr") + license_files(),
+    datas=collect_data_files("rapidocr")
+    + [(os.path.join(SPECPATH, "..", "LICENSE"), "licenses")]
+    + license_files(),
     hiddenimports=["rapidocr.inference_engine.onnxruntime"],
     excludes=["tkinter"],
 )
